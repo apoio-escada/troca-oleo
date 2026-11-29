@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.13.0';
+const VERSAO = '1.14.0';
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -96,6 +96,7 @@ function rotear_(p) {
     estoqueLotes: [estoqueLotes_, 'ver_compra'], estoqueHistorico: [estoqueHistorico_, 'ver_compra'], estoqueMov: [estoqueMov_, 'ver_compra'],
     imprimir: [imprimir_, 'imprimir'], statusImpressao: [statusImpressao_, 'imprimir'], gerarPdf: [gerarPdf_, 'imprimir'],
     usuarios: [usuarios_, 'admin'], salvarUsuario: [salvarUsuario_, 'admin'],
+    sugestaoCompra: [sugestaoCompra_, 'ver'], salvarSugestaoCompra: [salvarSugestaoCompra_, 'ver'],
     config: [config_, 'admin'], salvarConfig: [salvarConfig_, 'admin']
   };
   const m = mapa[a];
