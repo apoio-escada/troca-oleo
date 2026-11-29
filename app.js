@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.13.0';
+const VERSAO_APP = '1.14.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM'
@@ -2245,9 +2245,61 @@ async function telaCatalogo(arg = {}) {
   await listar();
   if (arg.q) await buscar();
 }
+/* ============ SUGESTÃO DE COMPRA DO TROCADOR (v1.14.0) ============ */
+async function telaSugestao() {
+  V(`<div class="cab"><h1>Sugestão de compra</h1></div><div class="bloco"><p class="suave peq">Carregando…</p></div>`);
+  const j = await api('sugestaoCompra', { posto: S.posto });
+  if (j.erro) throw new Error(j.erro);
+  const sug = {}; (j.lista || []).forEach(x => { sug[String(x.codigo)] = x; });
+  const prods = D.produtos.filter(p => !p._comb);
+  const grupos = [...new Set(prods.map(p => p.Grupo || p.Categoria || '').filter(Boolean))].sort();
+  const ed = {}; // alterações ainda não salvas
+  const st = { q: '', g: S.sugGrupo || '', so: false, baixo: false };
+  V(`<div class="cab"><h1>Sugestão de compra</h1><button class="btn btn-peq" id="sgLimpar">Limpar tudo</button></div>
+    <div class="bloco"><p class="peq">Digite <b>quanto precisa comprar</b> de cada produto (pode deixar em branco). O gerente, a triagem e os líderes veem no app Parciais, ao lado da sugestão do sistema e do B2Click.</p>
+      <div class="campos"><div class="campo"><label for="sgQ">Buscar</label><input id="sgQ" type="search" placeholder="Nome ou código"></div>
+      <div class="campo"><label for="sgG">Grupo</label><select id="sgG"><option value="">Todos</option>${grupos.map(g => `<option ${g === st.g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div></div>
+      <div class="botoes"><label class="check"><input type="checkbox" id="sgSo"> Só os que já têm sugestão</label><label class="check"><input type="checkbox" id="sgBx"> Estoque zerado ou negativo</label></div>
+      <p class="suave peq" id="sgInfo"></p></div>
+    <div class="bloco" id="sgL"></div>
+    <div style="position:sticky;bottom:72px;z-index:3;padding:.4rem 0"><button class="btn btn-oleo largo" id="sgSalvar">Salvar sugestão</button></div>`);
+  const desenhar = () => {
+    const q = norm(st.q);
+    let l = prods.filter(p => (!st.g || (p.Grupo || p.Categoria || '') === st.g) && (!q || p._n.includes(q)));
+    if (st.so) l = l.filter(p => ed[p.Codigo] !== undefined ? num(ed[p.Codigo].qtd) > 0 : !!sug[p.Codigo]);
+    if (st.baixo) l = l.filter(p => num(p.Estoque) <= 0);
+    l.sort((a, b) => (sug[b.Codigo] ? 1 : 0) - (sug[a.Codigo] ? 1 : 0) || String(a.Nome).localeCompare(String(b.Nome)));
+    const n = Object.keys(sug).length;
+    $('#sgInfo').textContent = `${l.length} produto(s) na lista · ${n} com sugestão salva${Object.keys(ed).length ? ' · ' + Object.keys(ed).length + ' alteração(ões) não salva(s)' : ''}`;
+    $('#sgL').innerHTML = l.length ? `<ul class="lista">${l.slice(0, 300).map(p => { const x = ed[p.Codigo] || sug[p.Codigo] || {}; return `<li style="display:flex;gap:.6rem;align-items:center;padding:.45rem .1rem">
+      <span class="cresce"><b>${esc(p.Nome)}</b><br><span class="suave peq">cód. ${esc(p.Codigo)} · estoque <b style="color:${num(p.Estoque) <= 0 ? 'var(--perigo,#c0392b)' : 'inherit'}">${fmtQtd(p.Estoque)}</b>${sug[p.Codigo] ? ' · salvo por ' + esc(sug[p.Codigo].por || '') : ''}</span></span>
+      <input data-sq="${esc(p.Codigo)}" inputmode="decimal" placeholder="qtd" value="${x.qtd ? esc(fmtQtd(x.qtd)) : ''}" style="width:5.5rem;text-align:right" aria-label="Quantidade a comprar de ${esc(p.Nome)}">
+      <input data-so="${esc(p.Codigo)}" placeholder="obs." value="${esc(x.obs || '')}" style="width:8rem" aria-label="Observação"></li>`; }).join('')}</ul>${l.length > 300 ? '<p class="suave peq">Mostrando 300. Use a busca ou o grupo.</p>' : ''}` : '<p class="vazio">Nenhum produto.</p>';
+    const marca = cod => { const p = D.prodCod[cod] || {}; ed[cod] = { codigo: cod, nome: p.Nome, qtd: $(`[data-sq="${CSS.escape(cod)}"]`).value, obs: $(`[data-so="${CSS.escape(cod)}"]`).value }; };
+    $$('#sgL [data-sq]').forEach(i => { i.oninput = () => marca(i.dataset.sq); });
+    $$('#sgL [data-so]').forEach(i => { i.oninput = () => marca(i.dataset.so); });
+  };
+  let tm; $('#sgQ').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { st.q = e.target.value; desenhar(); }, 250); };
+  $('#sgG').onchange = e => { st.g = e.target.value; S.sugGrupo = st.g; desenhar(); };
+  $('#sgSo').onchange = e => { st.so = e.target.checked; desenhar(); };
+  $('#sgBx').onchange = e => { st.baixo = e.target.checked; desenhar(); };
+  $('#sgSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    const itens = Object.values(ed).map(x => ({ codigo: x.codigo, nome: x.nome, qtd: num(x.qtd), obs: String(x.obs || '').trim() }));
+    if (!itens.length) return toast('Nada para salvar.');
+    const r = await api('salvarSugestaoCompra', { posto: S.posto, itens }); if (r.erro) throw new Error(r.erro);
+    toast(r.msg || 'Sugestão salva.'); telaSugestao();
+  });
+  $('#sgLimpar').onclick = e => ocupado(e.currentTarget, async () => {
+    if (!await confirmar('Apagar toda a sugestão de compra deste posto? Faça isso depois que a compra foi feita.', 'Apagar', 'btn-perigo')) return;
+    const r = await api('salvarSugestaoCompra', { posto: S.posto, itens: [], limpar: true }); if (r.erro) throw new Error(r.erro);
+    toast('Sugestão apagada.'); telaSugestao();
+  });
+  desenhar();
+}
 function telaMais() {
   const it = [
     pode('cadastro') && ['modelos', '🚚', 'Catálogo de veículos', 'Modelos com óleo e filtros que usam'],
+    ['sugestao', '🛒', 'Sugestão de compra', 'Digite quanto precisa comprar de cada produto – vai para o gerente no app Parciais'],
     ['catalogo', '📚', 'Catálogo de aplicação (fornecedores)', 'Qual filtro/óleo serve em qual veículo ou carreta – planilhas e PDFs dos fornecedores'],
     pode('cupom') && ['cupom', '🧾', 'Cupom NFC-e / NF-e (PDF ou XML)', 'Anexa o PDF à O.S. (pelo nº do cupom da baixa) e baixa o estoque'],
     pode('extrato') && ['extrato', '📄', 'Extrato de consumo', 'Por cliente, placa, pedido ou produto'],
@@ -2703,7 +2755,7 @@ async function telaEstoque(arg = {}) {
 const TELAS = {
   inicio: telaInicio, clientes: telaClientes, cliente: telaCliente, 'cliente-form': telaClienteForm, modelos: telaModelos,
   os: telaOSLista, 'os-form': telaOSForm, produtos: telaProdutos, extrato: telaExtrato, lembretes: telaLembretes,
-  dashboard: telaDashboard, combustiveis: telaCombustiveis, catalogo: telaCatalogo, importar: telaImportar, cupom: telaCupom, estoque: telaEstoque, usuarios: telaUsuarios, config: telaConfig, mais: telaMais, senha: () => telaTrocarSenha(false)
+  dashboard: telaDashboard, combustiveis: telaCombustiveis, catalogo: telaCatalogo, sugestao: telaSugestao, importar: telaImportar, cupom: telaCupom, estoque: telaEstoque, usuarios: telaUsuarios, config: telaConfig, mais: telaMais, senha: () => telaTrocarSenha(false)
 };
 window.addEventListener('load', () => {
   if ('serviceWorker' in navigator && !CFG.DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
