@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.14.0';
+const VERSAO_APP = '1.15.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM'
@@ -200,7 +200,7 @@ async function api(acao, dados = {}) {
   catch (e) { throw new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'); }
   try { j = await r.json(); } catch (e) { throw new Error('O servidor respondeu de um jeito inesperado. Tente de novo.'); }
   if (j.erro === 'SESSAO') { sair(true); throw new Error(j.msg || 'Sessão expirada.'); }
-  if (j.erro === 'TROCAR_SENHA') { telaTrocarSenha(true); throw new Error('Defina uma nova senha para continuar.'); }
+  if (j.erro === 'TROCAR_SENHA') { LU.trocarObrigatorio().then(() => entrar()); throw new Error('Defina uma nova senha para continuar.'); }
   return j;
 }
 function salvarSessao() { ls('to_sessao', { token: S.token, user: S.user, posto: S.posto, postos: S.postos }); }
@@ -281,37 +281,28 @@ function render(tela, arg) {
 }
 
 /* ============ LOGIN E MOLDURA ============ */
-function telaLogin(msg) {
+/* 1.15.0: login único (código do colaborador + PIN/senha) – login-unico.js do Parciais */
+async function telaLogin(msg) {
   document.body.className = '';
-  $('#app').innerHTML = `<main class="login">
-    ${placaHtml('OLE0A26', true)}
-    <p class="marca-nome">${esc(S.geral.MARCA_NOME)}</p><h1>${esc(S.geral.MARCA_SUBTITULO)}</h1>
-    <form id="fLogin" autocomplete="on">
-      <div class="campo"><label for="lUser">Usuário</label><input id="lUser" type="text" autocomplete="username" autocapitalize="none" required value="${esc(ls('to_ultimoLogin') || '')}"></div>
-      <div class="campo"><label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password" required></div>
-      ${msg ? `<p class="erro-campo">${esc(msg)}</p>` : ''}
-      <button class="btn btn-oleo" id="lBtn">Entrar</button>
-      <button type="button" class="btn-link" id="lEsq" style="align-self:center">Esqueci a senha</button>
-    </form>${CFG.DEMO ? `<div class="parecidos peq" style="margin-top:1.2rem"><b>Versão de demonstração.</b> Os dados ficam só neste navegador e os e-mails aparecem na tela.<br>Usuários: <b>admin</b> / admin123, <b>caixa</b> / caixa123, <b>trocador</b> / troca123, <b>estoque</b> / estoque123.<div style="margin-top:.5rem"><button type="button" class="btn btn-peq" id="demoReset">Recomeçar a demonstração</button></div></div>` : ''}</main>`;
-  $('#lEsq').onclick = () => esqueciSenha($('#lUser').value.trim().toLowerCase());
-  if ($('#demoReset')) $('#demoReset').onclick = async () => { if (await confirmar('Apagar tudo o que foi feito na demonstração e começar de novo?', 'Recomeçar')) { window.DEMO.reset(); location.reload(); } };
-  $(ls('to_ultimoLogin') ? '#lSenha' : '#lUser').focus();
-  $('#fLogin').onsubmit = e => {
-    e.preventDefault();
-    ocupado($('#lBtn'), async () => {
-      const login = $('#lUser').value.trim().toLowerCase();
-      const j = await api('login', { login, senha: $('#lSenha').value });
-      if (j.erro) throw new Error(j.erro);
-      ls('to_ultimoLogin', login);
-      S.token = j.token; S.user = j.usuario; S.postos = j.postos;
-      const ult = ls('to_ultimoPosto');
-      S.posto = (S.postos.find(p => p.Codigo === ult) || S.postos[0] || {}).Codigo || null;
-      salvarSessao();
-      if (j.trocarSenha) return telaTrocarSenha(true);
-      if (!S.posto) throw new Error('Nenhum posto liberado para este login. Fale com o administrador.');
-      entrar();
-    });
-  };
+  $('#app').innerHTML = `<main class="login">${placaHtml('OLE0A26', true)}<p class="marca-nome">${esc(S.geral.MARCA_NOME)}</p><h1>${esc(S.geral.MARCA_SUBTITULO)}</h1><p class="suave">Entre com o seu código de colaborador.</p></main>`;
+  const ses = msg ? await LU.expirou(msg) : await LU.entrar();
+  await entrarComToken(ses.tok);
+}
+async function entrarComToken(tok) {
+  S.token = tok;
+  try {
+    const j = await api('quemSou');
+    if (j.erro) throw new Error(j.erro);
+    S.user = j.usuario; S.postos = j.postos;
+    const ult = ls('to_ultimoPosto');
+    S.posto = (S.postos.find(p => p.Codigo === ult) || S.postos[0] || {}).Codigo || null;
+    salvarSessao();
+    if (!S.posto) throw new Error('Nenhum posto liberado para este login. Fale com o administrador.');
+    entrar();
+  } catch (e) {
+    $('#app').innerHTML = `<main class="login"><p>${esc(e.message)}</p><div class="botoes" style="flex-direction:column;gap:.6rem"><button class="btn btn-oleo" id="tTenta">Tentar de novo</button><button class="btn" onclick="LU.menuApps()">▦ Outros apps</button><button class="btn" onclick="sair(false)">Sair</button></div></main>`;
+    $('#tTenta').onclick = () => entrarComToken(tok);
+  }
 }
 function esqueciSenha(login) {
   const m = abrirModal('Redefinir senha', `<div id="esq1"><p class="peq">Vamos mandar um código de 6 números para o e-mail cadastrado no seu usuário (ou, se não tiver, para o e-mail do administrador).</p>
@@ -368,9 +359,8 @@ function sair(expirou) {
   S.token = null; S.user = null;
   ls('to_sessao', null);
   Object.keys(localStorage).filter(k => k.startsWith('to_dados_')).forEach(k => ls(k, null));
-  if (!expirou && tk && CFG.SERVIDOR && !CFG.DEMO) fetch(CFG.SERVIDOR, { method: 'POST', body: JSON.stringify({ acao: 'sair', token: tk }) }).catch(() => {});
   PILHA.length = 0;
-  telaLogin(expirou ? 'Sua sessão expirou. Entre de novo.' : '');
+  if (expirou) telaLogin('Sua sessão terminou. Entre de novo.'); else LU.sair();
 }
 function entrar() { montarShell(); carregarCache(); PILHA.length = 0; ir('inicio'); sincronizar(true); }
 function montarShell() {
@@ -2310,12 +2300,13 @@ function telaMais() {
     pode('admin') && ['usuarios', '👥', 'Usuários', 'Logins de trocador, caixa, importação e gerente'],
     pode('admin') && ['config', '⚙️', 'Configurações', 'Postos, mensagens, Teams e impressoras'],
     pode('editar_preco') && ['combustiveis', '⛽', 'Combustíveis e granel', 'Preço à vista e a prazo de gasolina, etanol, diesel, ARLA e óleo a granel'],
-    ['senha', '🔑', 'Trocar minha senha', ''],
-    ['sair', '↩︎', 'Sair', 'Apaga do aparelho os dados baixados']
+    ['apps', '▦', 'Outros apps', 'Parciais, Comanda, Encerrante (mesmo login)'],
+    ['senha', '🔑', 'Trocar meu PIN / senha', ''],
+    ['sair', '↩︎', 'Sair', 'Sai de todos os apps neste aparelho e apaga os dados baixados']
   ].filter(Boolean);
   V(`<div class="cab"><h1>Mais</h1></div><div class="bloco menu-mais"><ul class="lista">${it.map(([t, ic, n, d]) => `<li><button class="linha-btn" data-m="${t}"><span class="ic" aria-hidden="true">${ic}</span><span class="cresce"><span class="tit">${n}</span>${d ? `<span class="sub">${d}</span>` : ''}</span></button></li>`).join('')}</ul></div>
     <p class="suave peq">${esc(S.user.nome)} – ${esc(PERFIS_NOME[S.user.perfil] || S.user.perfil)}. App versão ${VERSAO_APP}.</p>`);
-  $$('[data-m]').forEach(b => { b.onclick = () => { if (b.dataset.m === 'sair') { confirmar('Sair deste aparelho?', 'Sair').then(ok => { if (ok) sair(false); }); } else ir(b.dataset.m); }; });
+  $$('[data-m]').forEach(b => { b.onclick = () => { if (b.dataset.m === 'sair') { confirmar('Sair de todos os apps neste aparelho?', 'Sair').then(ok => { if (ok) sair(false); }); } else if (b.dataset.m === 'apps') LU.menuApps(); else if (b.dataset.m === 'senha') LU.trocarSenha().then(ok => { if (ok) toast('Trocado.'); }); else ir(b.dataset.m); }; });
 }
 
 /* ============ TELA DE DESCANSO ============ */
@@ -2762,7 +2753,10 @@ window.addEventListener('load', () => {
   S.geral = { ...GERAL_PADRAO, ...(ls('to_geral') || {}) };
   aplicarAparencia();
   reiniciarDescanso();
-  api('publico').then(j => { if (j && j.geral) { guardarGeral(j.geral); if (!S.token && $('#lSenha') && !$('#lSenha').value) telaLogin(); } }).catch(() => {});
-  const s = ls('to_sessao');
-  if (s && s.token && s.posto) { Object.assign(S, s); entrar(); } else telaLogin();
+  api('publico').then(j => { if (j && j.geral) guardarGeral(j.geral); }).catch(() => {});
+  LU.config({ app: 'troca', nome: 'Troca de Óleo', servidor: CFG.SERVIDOR, aoSair: () => { ls('to_sessao', null); Object.keys(localStorage).filter(k => k.startsWith('to_dados_')).forEach(k => ls(k, null)); }, aoMudar: x => { if (!x || x.tok !== S.token) location.reload(); } });
+  const s = ls('to_sessao'), lu = LU.sessao();
+  if (lu && s && s.token === lu.tok && s.posto) { Object.assign(S, s); entrar(); }
+  else if (lu) entrarComToken(lu.tok);
+  else telaLogin();
 });
