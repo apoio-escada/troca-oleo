@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.17.1';   // 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
+const VERSAO = '1.18.0';   // 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -18,7 +18,7 @@ const ABAS = {
   Clientes:   ['Id','Codigo','Tipo','Documento','Nome','Fantasia','WhatsApp','Fone','Email','Nascimento','AceitaMsg','Obs','PostoOrigem','Status','UnificadoEm','CriadoEm','CriadoPor','AtualizadoEm','AtualizadoPor'],
   Veiculos:   ['Id','Placa','ClienteId','ModeloId','Ano','Cor','KmAtual','Ficha','Obs','UltimaTrocaData','UltimaTrocaKm','ProximaData','ProximaKm','UltimoPosto','Status','CriadoEm','CriadoPor','AtualizadoEm','AtualizadoPor'],
   Modelos:    ['Id','Tipo','Marca','Modelo','Motor','Anos','Ficha','IntervaloKm','IntervaloDias','Obs','Status','UnificadoEm','CriadoEm','CriadoPor','AtualizadoEm','AtualizadoPor'],
-  Produtos:   ['Posto','Codigo','Barras','Nome','Unidade','Grupo','PrecoVenda','PrecoCompra','Estoque','AtualizadoEm','Lote','Categoria','PrecoPrazo'],
+  Produtos:   ['Posto','Codigo','Barras','Nome','Unidade','Grupo','PrecoVenda','PrecoCompra','Estoque','AtualizadoEm','Lote','Categoria','PrecoPrazo','PrecoEm'],
   OS:         ['Id','Posto','Numero','Data','ClienteId','ClienteNome','Placa','VeiculoId','Km','TrocaOleo','Status','Subtotal','Desconto','Total','Obs','Itens','Origem','CupomNumero','CupomChave','CupomData','CupomTotal','EstoqueBaixado','CriadoEm','CriadoPor','FechadoEm','FechadoPor','AtualizadoEm','AtualizadoPor','ExcluidoEm','ExcluidoPor','MotivoExclusao','LancadaEm','LancadaPor','CaixaNome','Pagamento','RestauradaEm','RestauradaPor','CupomModelo','CupomPdf','CupomAnexadoPor','CupomSemCliente','CupomXml'],
   Lembretes:  ['Id','Tipo','Posto','ClienteId','ClienteNome','VeiculoId','Placa','OSId','DataRef','Chave','Mensagem','WhatsApp','Email','EmailStatus','WhatsStatus','Status','Resultado','Nota','Obs','CriadoEm','AtualizadoEm','AtualizadoPor'],
   Impressoes: ['Id','Posto','Destino','Titulo','AlturaMm','Html','Status','Tentativas','CriadoEm','CriadoPor','PegoEm','ImpressoEm','Agente','Erro','AgenteAlvo'],
@@ -1366,6 +1366,8 @@ function importarProdutos_(p, u) {
         row[ix.Posto] = posto; row[ix.Codigo] = cod;
         ['Barras', 'Nome', 'Unidade', 'Grupo', 'Categoria'].forEach(function (f) { if (l[f] !== undefined && String(l[f]).trim() !== '') row[ix[f]] = cel_(String(l[f]).trim()); });
         ['PrecoVenda', 'PrecoPrazo', 'PrecoCompra', 'Estoque'].forEach(function (f) { if (l[f] !== undefined && String(l[f]).trim() !== '') row[ix[f]] = String(num_(l[f])); });
+        if ((temPreco || (l.PrecoPrazo !== undefined && String(l.PrecoPrazo).trim() !== '')) && ix.PrecoEm !== undefined) row[ix.PrecoEm] = ts;
+        else if (existe && ix.PrecoEm !== undefined && !row[ix.PrecoEm]) row[ix.PrecoEm] = ultImport;   // só estoque: o preço continua com a data de antes
         row[ix.AtualizadoEm] = ts; row[ix.Lote] = p.lote || '';
       });
     });
@@ -1556,9 +1558,9 @@ function editarPreco_(p, u) {
     const antes = 'vista ' + x.PrecoVenda + ' / prazo ' + (x.PrecoPrazo || '-');
     if (String(p.vista || '').trim() !== '') x.PrecoVenda = String(num_(p.vista));
     x.PrecoPrazo = String(p.prazo || '').trim() !== '' ? String(num_(p.prazo)) : '';
-    gravar_('Produtos', x);
+    x.PrecoEm = agora_(); gravar_('Produtos', x);
     log_(u.Login, 'PRECO_EDITADO', p.posto + ' ' + x.Codigo + ' ' + antes + ' > vista ' + x.PrecoVenda + ' / prazo ' + (x.PrecoPrazo || '-'));
-    return { ok: true, codigo: x.Codigo, PrecoVenda: x.PrecoVenda, PrecoPrazo: x.PrecoPrazo };
+    return { ok: true, codigo: x.Codigo, PrecoVenda: x.PrecoVenda, PrecoPrazo: x.PrecoPrazo, PrecoEm: x.PrecoEm };
   } finally { lock.releaseLock(); }
 }
 /** Combustíveis e granel (gasolina, etanol, diesel, ARLA, óleo a granel): preço por posto, sem controle de estoque no app. */
