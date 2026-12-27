@@ -71,6 +71,38 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
 main#v{max-width:820px;margin:0 auto;padding:1rem .9rem 2rem}
 
+/* 1.17.0: tela do caixa (fila à esquerda, O.S. à direita) */
+.fila-wrap{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:1rem;align-items:start}
+main#v:has(.fila-wrap){max-width:1300px}
+.fila-det{position:sticky;top:5rem;max-height:calc(100vh - 10.5rem);overflow:auto}
+.cards{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.45rem}
+.card-os{display:flex;flex-direction:column;gap:.15rem;width:100%;text-align:left;cursor:pointer;background:var(--sup);border:1px solid var(--linha);border-left:6px solid var(--linha);border-radius:10px;padding:.5rem .7rem}
+.card-os.lancar{border-left-color:var(--oleo)}.card-os.atrasada{border-left-color:var(--alerta)}.card-os.pronta{border-left-color:var(--ok)}
+.card-os.sel{outline:3px solid var(--asfalto)}
+.card-cab{display:flex;align-items:center;gap:.5rem;width:100%}.card-cab .cresce{flex:1}
+.quadro{background:var(--sup);border:2px solid var(--asfalto);border-radius:12px;overflow:hidden}
+.quadro-topo{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;background:var(--asfalto);color:#fff;padding:.45rem .8rem;font-weight:600}
+.quadro-topo .nos{font-family:var(--fonte-c);font-size:1.5rem;color:var(--oleo)}
+.quadro-st{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;padding:.45rem .8rem;border-bottom:1px solid var(--linha)}
+.quadro .b2{border:0;margin:0;border-radius:0;box-shadow:none}
+.cx-acoes{position:sticky;bottom:0;background:var(--fundo);padding:.5rem 0;display:flex;flex-wrap:wrap;gap:.5rem}
+.so-cel{display:none}
+@media (max-width:820px){.fila-wrap{grid-template-columns:1fr}.fila-det{position:static;max-height:none}body.vendo-det .fila-lista{display:none}body:not(.vendo-det) .fila-det{display:none}.so-cel{display:inline-flex;margin-bottom:.5rem}}
+/* 27/12/2026: dentro do painel do Banho (canto a canto): moldura baixa e conteúdo na largura toda */
+.embutido .topo{padding:.15rem .7rem;border-bottom-width:2px;gap:.5rem}
+.embutido .topo .txt,.embutido .topo .marca span.txt{flex-direction:row;align-items:baseline;gap:.5rem}
+.embutido .topo .txt b,.embutido .topo .marca b{font-size:1rem}.embutido .topo .txt small,.embutido .topo .marca small{font-size:.75rem}
+.embutido .topo-btn,.embutido .topo .sync{padding:.05rem .5rem;height:1.6rem;font-size:.85rem}
+.embutido main#v{max-width:none;padding:.5rem .7rem 1rem}
+.embutido .nav{border-top-width:2px}.embutido .nav button{flex-direction:row;justify-content:center;align-items:center;gap:.35rem;padding:.2rem 0;font-size:.85rem;border-top-width:2px;margin-top:-2px}.embutido .nav .ic,.embutido .nav button .ic{font-size:1rem}
+.embutido body,.embutido body.com-nav{padding-bottom:2.3rem}
+.embutido .fila-wrap{grid-template-columns:minmax(320px,26%) 1fr;height:calc(100vh - 5.4rem);align-items:stretch}
+.embutido .fila-lista .cab{flex-wrap:nowrap;margin-bottom:.4rem}.embutido .fila-lista .cab h1{font-size:1.3rem;margin:0}.embutido .fila-lista .abas{margin:.4rem 0;gap:.3rem;flex-wrap:wrap}.embutido .fila-lista .abas button{padding:.3rem .7rem;font-size:.85rem}
+@media (min-width:821px){.embutido .so-cel{display:none}}
+.embutido .fila-det .b2{padding:.4rem .8rem}.embutido .fila-det .b2-cab,.embutido .fila-det .b2-dica:not(:has(b)){display:none}.embutido .fila-det .b2-linha{padding:.25rem 0}.embutido .fila-det .b2-bip .peq{display:none}
+.embutido .fila-lista{overflow:auto;padding-right:.3rem}.embutido .fila-det{position:static;max-height:none;overflow:auto;padding-bottom:0}
+@media (max-width:820px){.embutido .fila-wrap{height:auto;grid-template-columns:1fr}}
+@media (min-width:1150px){.embutido .b2-campos{display:grid;grid-template-columns:1fr 1fr;column-gap:1.4rem}.embutido .b2-prods{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));column-gap:1.4rem}}
 /* navegação inferior */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--cinza);border-top:3px solid var(--oleo);display:flex;padding-bottom:env(safe-area-inset-bottom,0px)}
 .nav button{flex:1;background:none;border:0;padding:.55rem 0 .5rem;display:flex;flex-direction:column;align-items:center;gap:.1rem;color:var(--cinza-tinta);opacity:.8;font-size:.78rem;cursor:pointer;border-top:3px solid transparent}
@@ -232,6 +264,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--oleo);outline:2px sol
 <div id="toast" class="toast oculto" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
 <script src="../parciais-venda/login-unico.js?v=1.0.0"></script>
-<script src="app.js?v=1.16.0"></script>
+<script src="app.js?v=1.17.0"></script>
 </body>
 </html>

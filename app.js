@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.16.0';
+const VERSAO_APP = '1.17.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
@@ -364,13 +364,14 @@ function sair(expirou) {
   PILHA.length = 0;
   if (expirou) telaLogin('Sua sessão terminou. Entre de novo.'); else LU.sair();
 }
-function entrar() { montarShell(); carregarCache(); PILHA.length = 0; ir('inicio'); sincronizar(true); }
+function entrar() { montarShell(); carregarCache(); PILHA.length = 0; ir(telaDeEntrada()); sincronizar(true); }
 function montarShell() {
   document.body.className = 'com-nav';
   const sel = S.postos.length > 1
     ? `<select id="selPosto" aria-label="Posto">${S.postos.map(p => `<option value="${esc(p.Codigo)}"${p.Codigo === S.posto ? ' selected' : ''}>${esc(p.Nome)}</option>`).join('')}</select>`
     : '<span style="margin-left:auto"></span>';
   const nav = [
+    pode('os_fechar') && (EMBUTIDO || S.user.perfil === 'CAIXA') && { t: 'caixa', ic: '🧾', r: 'Caixa' },
     { t: 'inicio', ic: '⌂', r: 'Início' },
     pode('cadastro') && { t: 'clientes', ic: '👤', r: 'Clientes' },
     pode('os_editar') && { t: 'os', ic: '🧾', r: 'O.S.' },
@@ -1241,6 +1242,7 @@ function adicionarItemOS(p) {
   toast('Adicionado: ' + p.Nome);
 }
 function desenharOS() {
+  if (S.tela === 'caixa' && $('#cxDet')) return desenharCaixaDet();   // 1.17.0
   const o = S.osAtual, ed = osEditavel(o), c = D.cli[o.ClienteId], vs = o.ClienteId ? (D.veiPorCli[o.ClienteId] || []) : [];
   const v = D.vei[o.VeiculoId], m = v ? D.mod[v.ModeloId] : null, podePreco = pode('os_fechar');
   V(`<div class="cab"><div><h1>${o.Id ? 'O.S. nº ' + esc(o.Numero) : 'Nova O.S.'}</h1><span class="suave peq">${esc(nomePosto(o.Posto))}${o.CupomNumero ? ' – ' + esc(o.CupomModelo || 'cupom fiscal') + ' nº ' + esc(o.CupomNumero) : ''}${o.CupomPdf ? ` – <a href="${esc(o.CupomPdf)}" target="_blank" rel="noopener">📄 ver PDF</a>` : ''}${o.CupomXml ? ` – <a href="${esc(o.CupomXml)}" target="_blank" rel="noopener">🗎 ver XML</a>` : ''}${o.CupomNumero && !o.CupomPdf && !o.CupomXml ? ' – <span class="selo">PDF/XML pendente</span>' : ''}${o.CriadoPor ? ' – aberta por ' + esc(o.CriadoPor) : ''}${o.FechadoPor ? ', fechada por ' + esc(o.FechadoPor) + (o.CaixaNome ? ' (caixa ' + esc(o.CaixaNome) + ')' : '') : ''}</span></div>${o.Id ? seloStatus(o.Status) : ''}</div>
@@ -1421,13 +1423,13 @@ function desenharLancarB2() {
     ['Placa', normPlaca(o.Placa)], ['KM', num(o.Km) ? dig(o.Km) : ''], ['Cód. cliente B2Click', c.Codigo || ''],
     ['Nome', c.Nome || o.ClienteNome || ''], [doc.length === 14 ? 'CNPJ' : 'CPF', doc], ['Obs. da O.S.', o.Obs || ''],
     ['Texto para a observação do cupom', ref]
-  ];
+  ].filter(l => S.tela !== 'caixa' || l[1]);
   const ln = ([r, v], i) => `<div class="b2-linha"><span class="rot">${esc(r)}</span><span class="b2-val">${v ? esc(v) : '<span class="suave">—</span>'}</span>${v ? `<button class="btn btn-peq" data-cp="${i}">Copiar</button>` : '<span></span>'}</div>`;
   const itens = (o.Itens || []).filter(i => i.codigo || i.nome);
-  el.innerHTML = `<div class="bloco b2"><div class="cab"><h2>Lançar no B2Click</h2>${o.LancadaEm ? '<span class="selo ok">lançada</span>' : '<span class="selo">a lançar</span>'}</div>
-    <p class="suave peq" style="margin-top:0">Toque em Copiar e cole no B2Click. ${o.Id && S.osSujo ? '<b>Salve a O.S. antes, para copiar os dados atualizados.</b>' : ''}</p>
-    ${linhas.map(ln).join('')}
-    ${itens.length ? `<h3 style="margin:.8rem 0 .3rem">Produtos</h3>${itens.map((i, k) => `${barrasDe(i) || i.codigo ? `<div class="b2-bip">${svgBarras(barrasDe(i) || i.codigo, { larg: 250 })}<span class="suave peq">${barrasDe(i) ? 'bipar: código de barras ' + esc(barrasDe(i)) : 'bipar: código interno ' + esc(i.codigo)}</span></div>` : ''}<div class="b2-linha b2-prod"><span class="rot">${esc(i.nome)}</span><span class="b2-val num">${i.codigo ? 'cód. ' + esc(i.codigo) : 'sem código'}${barrasDe(i) ? ' · barras ' + esc(barrasDe(i)) : ''} · qtd ${fmtQtd(i.qtd)}</span>${i.codigo ? `<span class="botoes" style="flex-wrap:nowrap"><button class="btn btn-peq" data-ci="${k}">Cód.</button>${barrasDe(i) ? `<button class="btn btn-peq" data-cb="${k}">Barras</button>` : ''}<button class="btn btn-peq" data-cq="${k}">Qtd</button></span>` : '<span></span>'}</div>`).join('')}` : ''}
+  el.innerHTML = `<div class="bloco b2"><div class="cab b2-cab"><h2>Lançar no B2Click</h2>${o.LancadaEm ? '<span class="selo ok">lançada</span>' : '<span class="selo">a lançar</span>'}</div>
+    <p class="suave peq b2-dica" style="margin-top:0">Toque em Copiar e cole no B2Click. ${o.Id && S.osSujo ? '<b>Salve a O.S. antes, para copiar os dados atualizados.</b>' : ''}</p>
+    <div class="b2-campos">${linhas.map(ln).join('')}</div>
+    ${itens.length ? `<h3 style="margin:.8rem 0 .3rem">Produtos</h3><div class="b2-prods">${itens.map((i, k) => `<div>${barrasDe(i) || i.codigo ? `<div class="b2-bip">${svgBarras(barrasDe(i) || i.codigo, { larg: 250 })}<span class="suave peq">${barrasDe(i) ? 'bipar: código de barras ' + esc(barrasDe(i)) : 'bipar: código interno ' + esc(i.codigo)}</span></div>` : ''}<div class="b2-linha b2-prod"><span class="rot">${esc(i.nome)}</span><span class="b2-val num">${i.codigo ? 'cód. ' + esc(i.codigo) : 'sem código'}${barrasDe(i) ? ' · barras ' + esc(barrasDe(i)) : ''} · qtd ${fmtQtd(i.qtd)}</span>${i.codigo ? `<span class="botoes" style="flex-wrap:nowrap"><button class="btn btn-peq" data-ci="${k}">Cód.</button>${barrasDe(i) ? `<button class="btn btn-peq" data-cb="${k}">Barras</button>` : ''}<button class="btn btn-peq" data-cq="${k}">Qtd</button></span>` : '<span></span>'}</div></div>`).join('')}</div>` : ''}
     <div class="botoes" style="margin-top:.8rem">${o.LancadaEm
       ? `<span class="suave peq" style="align-self:center">Lançada no B2Click por ${esc(o.LancadaPor)} em ${dataBR(o.LancadaEm)} ${esc(String(o.LancadaEm).slice(11, 16))}.</span><button class="btn btn-peq" id="b2Des">Desmarcar</button>`
       : '<button class="btn btn-oleo" id="b2Marca">Marcar como lançada no B2Click</button>'}</div></div>`;
@@ -1442,7 +1444,7 @@ function desenharLancarB2() {
     if (j.erro) throw new Error(j.erro);
     S.osAtual.LancadaEm = j.os.LancadaEm; S.osAtual.LancadaPor = j.os.LancadaPor;
     toast(desfazer ? 'O.S. voltou para "a lançar".' : 'O.S. marcada como lançada no B2Click.');
-    desenharLancarB2();
+    if (S.tela === 'caixa') desenharCaixaDet(); else desenharLancarB2();
   });
   if ($('#b2Marca', el)) $('#b2Marca', el).onclick = marcar(false);
   if ($('#b2Des', el)) $('#b2Des', el).onclick = marcar(true);
@@ -1557,6 +1559,7 @@ async function salvarOS(fechar) {
 }
 async function sugerirFicha() {
   const o = S.osAtual, v = D.vei[o.VeiculoId];
+  if (S.tela === 'caixa') return;   // a ficha é assunto do trocador; o caixa só fecha e lança
   if (!v || fichaDoVeiculo(v).length || !pode('cadastro')) return;
   const f = [];
   o.Itens.filter(i => !['SERVICO', 'OUTRO'].includes(i.tipo)).forEach(i => {
@@ -2372,6 +2375,7 @@ async function telaSugestao() {
 function telaMais() {
   const it = [
     pode('cadastro') && ['modelos', '🚚', 'Catálogo de veículos', 'Modelos com óleo e filtros que usam'],
+    pode('os_fechar') && ['caixa', '🖥️', 'Tela do caixa', 'O.S. para fechar, copiar para o B2Click e marcar como lançada'],
     ['sugestao', '🛒', 'Sugestão de compra', 'Digite quanto precisa comprar de cada produto – vai para o gerente no app Parciais'],
     ['catalogo', '📚', 'Catálogo de aplicação (fornecedores)', 'Qual filtro/óleo serve em qual veículo ou carreta – planilhas e PDFs dos fornecedores'],
     pode('cupom') && ['cupom', '🧾', 'Cupom NFC-e / NF-e (PDF ou XML)', 'Anexa o PDF à O.S. (pelo nº do cupom da baixa) e baixa o estoque'],
@@ -2825,9 +2829,76 @@ async function telaEstoque(arg = {}) {
   await lista();
 }
 
+/* ============ TELA DO CAIXA (1.17.0) ============ fila de O.S. à esquerda e, à direita, o que copiar para o B2Click, fechar e marcar como lançada. É a aba Troca de Óleo do painel do Banho. */
+const EMBUTIDO = window.self !== window.top;
+const PAR = new URLSearchParams(location.search);
+const aoPainel = m => { if (EMBUTIDO) try { window.parent.postMessage(m, location.origin); } catch (e) { } };
+if (EMBUTIDO) { document.documentElement.classList.add('embutido'); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !MODAIS.length) aoPainel({ pich: 'minimizar' }); }, true); }
+const painelMinimizado = () => { try { const j = EMBUTIDO && window.parent.document.getElementById('jan'); return !!j && !j.classList.contains('aberta'); } catch (e) { return false; } };
+window.addEventListener('message', e => { if (e.origin === location.origin && (e.data || {}).pich === 'abriu' && S.tela === 'caixa' && S.cx && (!S.cx.em || Date.now() - S.cx.em > 20000)) carregarCaixa().catch(() => {}); });
+/** Login que o caixa já fez no Banho (o mesmo código e senha do login único). Não mexe na sessão dos outros apps do computador. */
+function loginDoBanho() { if (PAR.get('de') !== 'banho') return ''; try { const l = JSON.parse(localStorage.getItem('banho_lu') || 'null'); return l && /^U[0-9a-f]{40}$/.test(l.tok || '') ? l.tok : ''; } catch (e) { return ''; } }
+const telaDeEntrada = () => (PAR.get('tela') === 'caixa' || S.user.perfil === 'CAIXA') && pode('os_fechar') ? 'caixa' : 'inicio';
+let cxTimer = 0;
+async function telaCaixa() {
+  S.cx = S.cx || { f: 'lancar', q: '', lista: null };
+  document.body.classList.remove('vendo-det'); S.osAtual = null;
+  V('<div class="fila-wrap"><section id="cxFila" class="fila-lista"><p class="vazio">Atualizando…</p></section><section id="cxDet" class="fila-det"><p class="vazio">Escolha uma O.S. na lista.</p></section></div>');
+  const g = ls('to_caixa_' + S.posto); if (!S.cx.lista && g) S.cx.lista = g;
+  if (S.cx.lista) desenharFilaCaixa(true);
+  clearInterval(cxTimer); cxTimer = setInterval(() => { if (S.tela !== 'caixa') return clearInterval(cxTimer); if (document.visibilityState === 'visible' && !MODAIS.length && (!painelMinimizado() || Date.now() - (S.cx.em || 0) > 170000)) carregarCaixa().catch(() => {}); }, 60000);
+  await carregarCaixa();
+}
+async function carregarCaixa() {
+  const j = await api('listarOS', { de: somaDiasISO(hojeISO(), -30), limite: 300 });
+  if (j.erro) throw new Error(j.erro);
+  S.cx.lista = j.lista; S.cx.em = new Date(); ls('to_caixa_' + S.posto, j.lista.slice(0, 80));
+  if (S.tela === 'caixa') desenharFilaCaixa();
+}
+function desenharFilaCaixa(velha) {
+  const el = $('#cxFila'); if (!el) return;
+  aoPainel({ pich: 'pendentes', app: 'troca', n: S.cx.lista.filter(o => !o.LancadaEm).length });
+  const F = { lancar: ['A lançar', o => !o.LancadaEm], abertas: ['Abertas', o => o.Status === 'ABERTA'], hoje: ['Hoje', o => o.Data === hojeISO()], prontas: ['Lançadas', o => !!o.LancadaEm], todas: ['30 dias', () => true] };
+  const c = S.cx, q = norm(c.q), qp = normPlaca(c.q), foco = document.activeElement && document.activeElement.id === 'cxBusca';
+  const l = c.lista.filter(o => q ? norm(o.ClienteNome + ' ' + o.Numero).includes(q) || (qp.length >= 3 && String(o.Placa).includes(qp)) : F[c.f][1](o)).sort((a, b) => (!!a.LancadaEm - !!b.LancadaEm) || (a.LancadaEm ? (a.CriadoEm < b.CriadoEm ? 1 : -1) : (a.CriadoEm > b.CriadoEm ? 1 : -1)));
+  el.innerHTML = `<div class="cab"><h1>O.S. para o caixa</h1><button class="btn btn-peq" id="cxAt">↻ Atualizar</button></div>
+    <input id="cxBusca" type="search" placeholder="Placa, cliente ou nº da O.S." value="${esc(c.q)}" autocomplete="off">
+    <div class="abas">${Object.entries(F).map(([k, [n, f]]) => `<button data-f="${k}" class="${k === c.f && !q ? 'ativo' : ''}">${n} (${c.lista.filter(f).length})</button>`).join('')}</div>
+    <p class="suave peq">${velha ? 'Atualizando…' : 'Atualizado às ' + c.em.toTimeString().slice(0, 5)} · a mais antiga primeiro</p>
+    ${l.length ? `<ul class="cards">${l.map(o => { const pz = prazoOS(o) || {}; return `<li><button class="card-os ${o.LancadaEm ? 'pronta' : pz.atrasada ? 'atrasada' : 'lancar'} ${S.osAtual && S.osAtual.Id === o.Id ? 'sel' : ''}" data-id="${esc(o.Id)}">
+      <span class="card-cab">${o.Placa ? placaHtml(o.Placa) : ''}<b class="cresce">Nº ${esc(o.Numero)}</b><b class="num">${brl(o.Total)}</b></span>
+      <span class="peq">${esc(o.ClienteNome || 'Sem cliente')}</span>
+      <span class="peq suave">${dataBR(o.CriadoEm || o.Data)} ${esc(String(o.CriadoEm || '').slice(11, 16))} ${o.Status === 'ABERTA' ? '<span class="selo oleo">aberta</span>' : '<span class="selo ok">fechada</span>'}${o.LancadaEm ? ' <span class="selo ok">no B2Click</span>' : ' <span class="selo">a lançar</span>'}${pz.atrasada ? ' <span class="selo alerta">atrasada</span>' : ''}</span></button></li>`; }).join('')}</ul>` : `<p class="vazio">${q ? 'Nada encontrado.' : c.f === 'lancar' ? 'Tudo lançado. 👍' : 'Nada aqui.'}</p>`}`;
+  $('#cxAt').onclick = e => ocupado(e.currentTarget, carregarCaixa);
+  const b = $('#cxBusca'); b.oninput = () => { c.q = b.value; const p = b.selectionStart; desenharFilaCaixa(); const n = $('#cxBusca'); n.focus(); n.setSelectionRange(p, p); };
+  if (foco) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); }
+  $$('#cxFila [data-f]').forEach(x => { x.onclick = () => { c.f = x.dataset.f; c.q = ''; desenharFilaCaixa(); }; });
+  $$('#cxFila [data-id]').forEach(x => { x.onclick = () => abrirNoCaixa(x.dataset.id); });
+}
+function abrirNoCaixa(id) {   // a lista já traz a O.S. inteira: abre na hora, sem esperar o servidor
+  const o = S.cx.lista.find(x => x.Id === id); if (!o) return;
+  S.osAtual = prepararOS(JSON.parse(JSON.stringify(o))); S.osSujo = false;
+  document.body.classList.add('vendo-det'); desenharFilaCaixa(); desenharCaixaDet(); const d = $('#cxDet'); if (d) d.scrollTop = 0;
+}
+function desenharCaixaDet() {
+  const o = S.osAtual, el = $('#cxDet'); if (!el || !o) return;
+  const i = S.cx.lista.findIndex(x => x.Id === o.Id); if (i >= 0) Object.assign(S.cx.lista[i], { Status: o.Status, LancadaEm: o.LancadaEm, LancadaPor: o.LancadaPor, CupomNumero: o.CupomNumero, CaixaNome: o.CaixaNome });
+  desenharFilaCaixa();
+  const v = D.vei[o.VeiculoId], pz = prazoOS(o) || {};
+  el.innerHTML = `<button class="btn btn-peq so-cel" id="cxVolta">← Lista</button><div class="quadro">
+    <div class="quadro-topo"><span class="nos">O.S. ${esc(o.Numero)}</span><span>${esc(o.ClienteNome || '')}</span><span>${o.Placa ? placaHtml(o.Placa) : ''}</span><span class="num">Total ${brl(o.Total)}</span></div>
+    <div class="quadro-st">${o.Status === 'ABERTA' ? '<span class="selo oleo">aberta</span>' : '<span class="selo ok">fechada</span>'}<span class="peq suave">${esc(v ? nomeModelo(D.mod[v.ModeloId]) : '')} · aberta por ${esc(o.CriadoPor || '')} em ${dataBR(o.CriadoEm)} ${esc(String(o.CriadoEm || '').slice(11, 16))}</span>${o.CupomNumero ? `<span class="peq">cupom <b>${esc(o.CupomNumero)}</b></span>` : ''}${o.CaixaNome ? `<span class="peq">caixa <b>${esc(o.CaixaNome)}</b></span>` : ''}${pz.atrasada ? `<span class="selo alerta">atrasada há ${esc(pz.resta)}</span>` : ''}</div>
+    <div id="osB2"></div></div>
+    <div class="cx-acoes">${o.Status === 'ABERTA' ? '<button class="btn btn-oleo" id="cxFecha">Fechar O.S. (nº do cupom)</button>' : ''}${pode('imprimir') ? '<button class="btn" id="cxImp">🖨️ Imprimir</button>' : ''}<button class="btn" id="cxAbre">Abrir para alterar</button></div>`;
+  desenharLancarB2();
+  $('#cxVolta').onclick = () => { document.body.classList.remove('vendo-det'); S.osAtual = null; desenharFilaCaixa(); };
+  if ($('#cxFecha')) $('#cxFecha').onclick = e => ocupado(e.currentTarget, () => salvarOS(true));
+  if ($('#cxImp')) $('#cxImp').onclick = e => ocupado(e.currentTarget, () => menuImprimir(f => docOS(S.osAtual, f), 'O.S. ' + S.osAtual.Numero));
+  $('#cxAbre').onclick = () => ir('os-form', { id: o.Id });
+}
 /* ============ INÍCIO DO APP ============ */
 const TELAS = {
-  inicio: telaInicio, clientes: telaClientes, cliente: telaCliente, 'cliente-form': telaClienteForm, modelos: telaModelos,
+  caixa: telaCaixa, inicio: telaInicio, clientes: telaClientes, cliente: telaCliente, 'cliente-form': telaClienteForm, modelos: telaModelos,
   os: telaOSLista, 'os-form': telaOSForm, produtos: telaProdutos, extrato: telaExtrato, lembretes: telaLembretes,
   dashboard: telaDashboard, combustiveis: telaCombustiveis, catalogo: telaCatalogo, sugestao: telaSugestao, importar: telaImportar, cupom: telaCupom, estoque: telaEstoque, usuarios: telaUsuarios, config: telaConfig, mais: telaMais, senha: () => telaTrocarSenha(false)
 };
@@ -2837,8 +2908,8 @@ window.addEventListener('load', () => {
   aplicarAparencia();
   reiniciarDescanso();
   api('publico').then(j => { if (j && j.geral) guardarGeral(j.geral); }).catch(() => {});
-  LU.config({ app: 'troca', nome: 'Troca de Óleo', servidor: CFG.SERVIDOR, aoSair: () => { ls('to_sessao', null); Object.keys(localStorage).filter(k => k.startsWith('to_dados_')).forEach(k => ls(k, null)); }, aoMudar: x => { if (!x || x.tok !== S.token) location.reload(); } });
-  const s = ls('to_sessao'), lu = LU.sessao();
+  LU.config({ app: 'troca', nome: 'Troca de Óleo', servidor: CFG.SERVIDOR, aoSair: () => { ls('to_sessao', null); Object.keys(localStorage).filter(k => k.startsWith('to_dados_')).forEach(k => ls(k, null)); }, aoMudar: x => { if (loginDoBanho()) return; if (!x || x.tok !== S.token) location.reload(); } });
+  const s = ls('to_sessao'), lu = loginDoBanho() ? { tok: loginDoBanho() } : LU.sessao();
   if (lu && s && s.token === lu.tok && s.posto) { Object.assign(S, s); entrar(); }
   else if (lu) entrarComToken(lu.tok);
   else telaLogin();
