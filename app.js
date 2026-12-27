@@ -3,12 +3,12 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.17.0';
+const VERSAO_APP = '1.18.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
-  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM',
-  CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
+  BARRAS_QTD: 'SIM', CATALOGO_LOCAL: 'SIM', CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 const TIPOS_VEIC = ['Carro', 'SUV', 'Picape', 'Van/Utilitário', 'Caminhão', 'Carreta/Cavalo mecânico', 'Ônibus', 'Micro-ônibus', 'Moto', 'Máquina/Trator', 'Outro'];
 const TIPOS_ITEM = {
@@ -85,6 +85,8 @@ const precoDe = (p, pag) => (pag || (S.osAtual && S.osAtual.Pagamento)) === 'PRA
 const COMB_PADRAO = [{ nome: 'Gasolina', un: 'L' }, { nome: 'Etanol', un: 'L' }, { nome: 'Diesel', un: 'L' }, { nome: 'ARLA 32 granel', un: 'L' }, { nome: 'Óleo Mobil granel', un: 'L' }];
 function combustiveisDe(posto) { try { const l = JSON.parse((S.postos.find(p => p.Codigo === posto) || {}).Combustiveis || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
 const barrasDe = it => String(it.barras || ((D.prodCod || {})[it.codigo] || {}).Barras || '').split(/[;,\s]+/)[0] || '';
+/** Com mais de 1 unidade o código sai "2*789..." (quantidade × código), igual à Comanda: bipou uma vez, o B2Click já entende a quantidade. */
+const codBip = it => { const c = barrasDe(it) || String(it.codigo || ''); if (!c) return ''; const q = num(it.qtd); return q > 1 && Math.round(q) === q && catLiga('BARRAS_QTD') ? q + '*' + c : c; };
 function prazoOS(o) {
   if (!o || o.Status !== 'ABERTA' || !o.CriadoEm) return null;
   const m = String(o.CriadoEm).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
@@ -202,6 +204,7 @@ async function api(acao, dados = {}) {
   catch (e) { throw new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'); }
   try { j = await r.json(); } catch (e) { throw new Error('O servidor respondeu de um jeito inesperado. Tente de novo.'); }
   if (j.erro === 'SESSAO') { sair(true); throw new Error(j.msg || 'Sessão expirada.'); }
+  if (j.avisoEstoque) setTimeout(() => toast(j.avisoEstoque, 'erro'), 3300);
   if (j.erro === 'TROCAR_SENHA') { LU.trocarObrigatorio().then(() => entrar()); throw new Error('Defina uma nova senha para continuar.'); }
   return j;
 }
@@ -220,11 +223,11 @@ function indexar() {
 }
 const salvarCache = debounce(() => {
   const limpo = a => a.map(x => { const o = { ...x }; delete o._n; delete o._ficha; return o; });
-  ls('to_dados_' + S.posto, { clientes: limpo(D.clientes), veiculos: limpo(D.veiculos), modelos: limpo(D.modelos), produtos: limpo(D.produtos), ts: D.ts });
+  ls('to_dados_' + S.posto, { clientes: limpo(D.clientes), veiculos: limpo(D.veiculos), modelos: limpo(D.modelos), produtos: limpo(D.produtos), ts: D.ts, ver: D.ver });
 }, 800);
 function carregarCache() {
   const c = ls('to_dados_' + S.posto);
-  Object.assign(D, { clientes: [], veiculos: [], modelos: [], produtos: [], ts: '' }, c || {});
+  Object.assign(D, { clientes: [], veiculos: [], modelos: [], produtos: [], ts: '', ver: '' }, c || {});
   indexar();
 }
 function upsert(lista, obj) {
@@ -233,19 +236,21 @@ function upsert(lista, obj) {
   const ativo = !obj.Status || obj.Status === 'ATIVO';
   if (i >= 0) { if (ativo) arr[i] = obj; else arr.splice(i, 1); } else if (ativo) arr.push(obj);
 }
-function aposSalvar() { indexar(); salvarCache(); }
-function aplicarEstoque(l) { if (!l || !l.length) return; l.forEach(e => { const p = D.prodCod[e.Codigo]; if (p) p.Estoque = e.Estoque; }); salvarCache(); }
+function aposSalvar() { D.ver = ''; indexar(); salvarCache(); }
+function aplicarEstoque(l) { if (!l || !l.length) return; l.forEach(e => { const p = D.prodCod[e.Codigo]; if (p) p.Estoque = e.Estoque; if (S.saldos && S.saldos.fonte !== 'Parciais') S.saldos.itens[e.Codigo] = num(e.Estoque); }); if (S.saldos) S.saldos.lido = 0; saldosAtual().catch(() => {}); D.ver = ''; salvarCache(); }
 function marcarSync(estado) { const b = $('#btnSync'); if (!b) return; b.classList.toggle('girando', estado === 'girando'); b.classList.toggle('off', estado === 'off'); b.title = estado === 'off' ? 'Sem conexão – mostrando dados salvos no aparelho' : 'Atualizar dados' + (D.ts ? ' (última: ' + D.ts.slice(0, 16).replace('T', ' ') + ')' : ''); }
-async function sincronizar(silencioso) {
+async function sincronizar(silencioso, fresco) {
   marcarSync('girando');
   try {
-    const j = await api('sync', { posto: S.posto });
+    const j = await api('sync', { posto: S.posto, ver: fresco ? '' : D.ver || '', fresco: !!fresco });   // 1.18.0: se nada mudou, o servidor não manda a lista de novo
     if (j.erro) throw new Error(j.erro);
-    Object.assign(D, { clientes: j.clientes, veiculos: j.veiculos, modelos: j.modelos, produtos: j.produtos, ts: j.ts });
-    indexar(); salvarCache();
-    S.user = j.usuario; S.postos = j.postos; S.agente = j.agente; salvarSessao(); guardarGeral(j.geral);
+    if (!j.iguais) Object.assign(D, { clientes: j.clientes, veiculos: j.veiculos, modelos: j.modelos, produtos: j.produtos });
+    D.ts = j.ts; D.ver = j.ver || '';
+    S.user = j.usuario; S.postos = j.postos; S.agente = j.agente; salvarSessao(); const vr = veRanking(); guardarGeral(j.geral); if (vr !== veRanking() && $('#nav')) { montarShell(); render(S.tela === 'gestao' && !veRanking() ? 'inicio' : S.tela, PILHA.length ? PILHA[PILHA.length - 1].arg : undefined); }
+    indexar(); salvarCache(); if (j.cat) catalogoAtualizar(j.cat, fresco);
     marcarSync('ok');
     if (!silencioso) toast('Dados atualizados.');
+    if (S.tela === 'caixa' && S.cx && S.cx.lista && !MODAIS.length) { if (S.osAtual) desenharCaixaDet(); else desenharFilaCaixa(!S.cx.em); }   // nome e código do cliente chegam com os cadastros
     if (['inicio', 'clientes', 'produtos', 'modelos'].includes(S.tela) && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render(S.tela, PILHA.length ? PILHA[PILHA.length - 1].arg : undefined);
   } catch (e) { marcarSync('off'); if (!silencioso) toast(e.message, 'erro'); }
 }
@@ -272,7 +277,7 @@ window.addEventListener('popstate', () => {
     PILHA.pop(); const t = PILHA[PILHA.length - 1]; render(t.tela, t.arg);
   }
 });
-const NAV_DE = { estoque: 'mais', cupom: 'os', cliente: 'clientes', 'cliente-form': 'clientes', 'os-form': 'os', modelos: 'mais', extrato: 'mais', lembretes: 'mais', combustiveis: 'mais', catalogo: 'mais', usuarios: 'mais', config: 'mais' };
+const NAV_DE = { estoque: 'mais', cupom: 'os', cliente: 'clientes', 'cliente-form': 'clientes', 'os-form': 'os', modelos: 'mais', extrato: 'mais', lembretes: 'mais', combustiveis: 'mais', catalogo: 'mais', usuarios: 'mais', config: 'mais', dashboard: 'mais' };
 function render(tela, arg) {
   S.tela = tela;
   $$('#nav button').forEach(b => b.classList.toggle('ativo', b.dataset.t === (NAV_DE[tela] || tela)));
@@ -360,11 +365,11 @@ function sair(expirou) {
   const tk = S.token;
   S.token = null; S.user = null;
   ls('to_sessao', null);
-  Object.keys(localStorage).filter(k => k.startsWith('to_dados_')).forEach(k => ls(k, null));
+  Object.keys(localStorage).filter(k => /^to_(dados|saldos|ges)_/.test(k)).forEach(k => ls(k, null));
   PILHA.length = 0;
   if (expirou) telaLogin('Sua sessão terminou. Entre de novo.'); else LU.sair();
 }
-function entrar() { montarShell(); carregarCache(); PILHA.length = 0; ir(telaDeEntrada()); sincronizar(true); }
+function entrar() { montarShell(); carregarCache(); PILHA.length = 0; ir(telaDeEntrada()); sincronizar(true).then(() => saldosAtual()).catch(() => {}); }
 function montarShell() {
   document.body.className = 'com-nav';
   const sel = S.postos.length > 1
@@ -376,7 +381,7 @@ function montarShell() {
     pode('cadastro') && { t: 'clientes', ic: '👤', r: 'Clientes' },
     pode('os_editar') && { t: 'os', ic: '🧾', r: 'O.S.' },
     { t: 'produtos', ic: '🛢️', r: 'Produtos' },
-    pode('dashboard') && { t: 'dashboard', ic: '📊', r: 'Painel' },
+    veRanking() && { t: 'gestao', ic: '🏆', r: pode('gestao') ? 'Gestão' : 'Ranking' },
     pode('importar') && (!pode('cadastro') || S.user.perfil === 'IMPORTACAO') && { t: 'importar', ic: '⬆️', r: 'Importar' },
     { t: 'mais', ic: '☰', r: 'Mais' }
   ].filter(Boolean);
@@ -384,7 +389,7 @@ function montarShell() {
     <main id="v" tabindex="-1"></main>
     <nav class="nav" id="nav">${nav.map(n => `<button data-t="${n.t}"><span class="ic" aria-hidden="true">${n.ic}</span>${n.r}</button>`).join('')}</nav>`;
   $('#tMarca').onclick = () => ir('inicio');
-  $('#btnSync').onclick = () => sincronizar(false);
+  $('#btnSync').onclick = () => sincronizar(false, true);
   $$('#nav button').forEach(b => { b.onclick = () => ir(b.dataset.t); });
   const sp = $('#selPosto');
   if (sp) sp.onchange = () => { S.posto = sp.value; $('#tMarca b').textContent = nomePosto(); ls('to_ultimoPosto', S.posto); salvarSessao(); carregarCache(); ir('inicio'); sincronizar(true); };
@@ -1002,7 +1007,7 @@ function telaProdutos() {
     await menuImprimir(() => html, titulo());
   });
   recarregar().catch(e => toast(e.message, 'erro'));
-  api('saldosPosto').then(j => { if (j.ok && S.tela === 'produtos') { guardarSaldos(j); mostrar(); } }).catch(() => {});
+  saldosAtual().then(novo => { if (S.tela === 'produtos') mostrar(); }).catch(() => {});
 }
 async function ajustarSaldo(p, posto) {
   const lideres = listaNomes(postoAtual(posto).Lideres);
@@ -1201,7 +1206,7 @@ function selecionarVeiculoOS(id) {
   S.osSujo = true;
 }
 function alternativasDe(fi) {
-  return (fi.produtos || []).map(p => { const x = D.prodCod[p.codigo]; return { codigo: p.codigo, nome: x ? x.Nome : p.nome, preco: x ? precoDe(x) : 0, estoque: x ? num(x.Estoque) : 0, existe: !!x }; });
+  return (fi.produtos || []).map(p => { const x = D.prodCod[p.codigo]; return { codigo: p.codigo, nome: x ? x.Nome : p.nome, preco: x ? precoDe(x) : 0, estoque: x ? estOS(x) : 0, existe: !!x }; });
 }
 function puxarFicha(silencioso) {
   const o = S.osAtual, v = D.vei[o.VeiculoId], f = fichaDoVeiculo(v);
@@ -1222,14 +1227,14 @@ const semEstoqueBloqueado = () => postoAtual(S.osAtual && S.osAtual.Posto).Vende
 function faltaEstoque(itens) {
   const soma = {};
   itens.forEach(i => { if (i.codigo && D.prodCod[i.codigo] && !D.prodCod[i.codigo]._comb) soma[i.codigo] = (soma[i.codigo] || 0) + num(i.qtd); });
-  return Object.keys(soma).filter(k => soma[k] > num(D.prodCod[k].Estoque) + 0.0005).map(k => `${D.prodCod[k].Nome} (estoque ${fmtQtd(D.prodCod[k].Estoque)})`);
+  return Object.keys(soma).filter(k => soma[k] > estOS(D.prodCod[k]) + 0.0005).map(k => `${D.prodCod[k].Nome} (estoque ${fmtQtd(estOS(D.prodCod[k]))})`);
 }
 function adicionarItemOS(p) {
   const o = S.osAtual;
   const ex = p.Codigo && o.Itens.find(i => i.codigo === String(p.Codigo));
   if (semEstoqueBloqueado() && !p._livre && !p._comb && p.Codigo && D.prodCod[p.Codigo]) {
     const quero = (ex ? num(ex.qtd) : 0) + 1;
-    if (num(p.Estoque) < quero) { toast(`${p.Nome}: sem estoque (saldo ${fmtQtd(p.Estoque)}). Este posto não vende sem estoque.`, 'erro'); return; }
+    if (estOS(p) < quero) { toast(`${p.Nome}: sem estoque (saldo ${fmtQtd(estOS(p))}). Este posto não vende sem estoque.`, 'erro'); return; }
   }
   if (ex) ex.qtd = num(ex.qtd) + 1;
   else {
@@ -1250,7 +1255,7 @@ function desenharOS() {
     ${o.CupomSemCliente === 'SIM' ? `<div class="parecidos" style="border-color:var(--alerta);background:#fdecec"><b>⚠️ Baixa no PDV não foi no cadastro do cliente.</b> O documento ${esc(o.CupomModelo || 'cupom fiscal')} nº ${esc(o.CupomNumero)} saiu para consumidor padrão no B2Click. A venda está no histórico deste cliente aqui no app${(D.cli[o.ClienteId] || {}).Codigo ? ' (cód. B2Click ' + esc(D.cli[o.ClienteId].Codigo) + ')' : ''}; corrija no B2Click se precisar.</div>` : ''}
     ${o.Status === 'EXCLUIDA' ? `<div class="parecidos"><b>O.S. excluída</b> em ${dataBR(o.ExcluidoEm)} por ${esc(o.ExcluidoPor)}. Motivo: ${esc(o.MotivoExclusao)}</div>` : ''}
     <div class="bloco"><h2>Cliente e veículo</h2>
-      <div class="campo"><span class="rot">Cliente</span>${ed ? `<button class="btn" id="osCli" style="justify-content:flex-start">${c ? esc(c.Nome) : o.ClienteNome ? esc(o.ClienteNome) : 'Escolher cliente'}</button>` : `<b>${esc(o.ClienteNome)}</b>`}</div>
+      <div class="campo"><span class="rot">Cliente</span>${ed ? `<button class="btn" id="osCli" style="justify-content:flex-start">${c ? esc(c.Nome) : o.ClienteNome ? esc(o.ClienteNome) : 'Escolher cliente'}</button>` : `<b>${esc(o.ClienteNome)}</b>`}${c ? `<span class="peq" id="osCodCli" style="margin-top:.3rem">${c.Codigo ? `Cód. B2Click: <b>${esc(c.Codigo)}</b>` : '<span class="suave">Sem código do B2Click no cadastro</span>'}</span>` : ''}</div>
       ${o.ClienteId ? `<div class="campo" style="margin-top:.7rem"><span class="rot">Placa</span><div class="botoes">${vs.map(x => `<button class="btn btn-peq ${x.Id === o.VeiculoId ? 'btn-oleo' : ''}" data-vei="${esc(x.Id)}" aria-pressed="${x.Id === o.VeiculoId}" ${ed ? '' : 'disabled'}>${esc(fmtPlaca(x.Placa))}</button>`).join('')}${o.Placa && !vs.some(x => x.Id === o.VeiculoId) ? `<span class="selo">${esc(fmtPlaca(o.Placa))}</span>` : ''}${ed && pode('cadastro') ? '<button class="btn btn-peq" id="osPlaca">+ Placa</button>' : ''}</div>
         ${v ? `<p class="suave peq" style="margin:.4rem 0 0">${esc(nomeModelo(m) || 'Modelo não informado')}${num(v.KmAtual) ? ' – último KM ' + fmtKm(v.KmAtual) : ''}${v.ProximaData ? ' – troca prevista ' + dataBR(v.ProximaData) : ''}</p>` : ''}</div>` : ''}
       <div class="campos" style="margin-top:.7rem">
@@ -1303,7 +1308,7 @@ function desenharOS() {
     const q = busca.value.trim();
     if (q.length < 2) { $('#osRes').innerHTML = ''; return []; }
     const l = buscarProdutos(q, 12);
-    $('#osRes').innerHTML = l.length ? `<div class="resultados">${l.map((p, i) => `<button data-i="${i}"><span><b>${esc(p.Nome)}</b><br><span class="suave peq">${esc(p.Codigo)}</span></span><span class="num" style="text-align:right">${brl(p.PrecoVenda)}<br><span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">est. ${fmtQtd(p.Estoque)}</span></span></button>`).join('')}</div>` : '<p class="suave peq">Nada encontrado no cadastro da rede.</p>';
+    $('#osRes').innerHTML = l.length ? `<div class="resultados">${l.map((p, i) => `<button data-i="${i}"><span><b>${esc(p.Nome)}</b><br><span class="suave peq">${esc(p.Codigo)}</span></span><span class="num" style="text-align:right">${brl(p.PrecoVenda)}<br><span class="peq ${estOS(p) <= 0 ? 'erro-campo' : 'suave'}">est. ${fmtQtd(estOS(p))}</span></span></button>`).join('')}</div>` : '<p class="suave peq">Nada encontrado no cadastro da rede.</p>';
     $$('#osRes [data-i]').forEach(b => { b.onclick = () => { adicionarItemOS(l[+b.dataset.i]); busca.value = ''; $('#osRes').innerHTML = ''; busca.focus(); }; });
     return l;
   };
@@ -1331,9 +1336,9 @@ function desenharItensOS() {
   if (!el) return;
   el.innerHTML = o.Itens.length ? o.Itens.map((it, i) => {
     const p = D.prodCod[it.codigo];
-    const falta = p && !p._comb && num(p.Estoque) < num(it.qtd);
+    const falta = p && !p._comb && estOS(p) < num(it.qtd);
     const bloq = falta && semEstoqueBloqueado();
-    return `<div class="veic" data-i="${i}"${bloq ? ' style="border-color:var(--alerta)"' : ''}><div style="display:flex;justify-content:space-between;gap:.5rem"><div style="min-width:0"><b>${esc(it.nome)}</b><br><span class="suave peq">${esc(TIPOS_ITEM[it.tipo] || '')}${it.codigo ? ' – cód. interno ' + esc(it.codigo) : ''}${barrasDe(it) ? ' – barras ' + esc(barrasDe(it)) : ''}</span>${barrasDe(it) || it.codigo ? `<div class="os-bip">${svgBarras(barrasDe(it) || it.codigo, { larg: 200, alt: 34 })}</div>` : ''}${falta ? `<br><span class="erro-campo">${semEstoqueBloqueado() ? 'Sem saldo suficiente: ' : 'Estoque no sistema: '}${fmtQtd(p.Estoque)}</span>` : ''}</div>${ed ? `<button class="btn-link" data-rm aria-label="Remover ${esc(it.nome)}" style="font-size:1.5rem;line-height:1">×</button>` : ''}</div>
+    return `<div class="veic" data-i="${i}"${bloq ? ' style="border-color:var(--alerta)"' : ''}><div style="display:flex;justify-content:space-between;gap:.5rem"><div style="min-width:0"><b>${esc(it.nome)}</b><br><span class="suave peq">${esc(TIPOS_ITEM[it.tipo] || '')}${it.codigo ? ' – cód. interno ' + esc(it.codigo) : ''}${barrasDe(it) ? ' – barras ' + esc(barrasDe(it)) : ''}</span>${barrasDe(it) || it.codigo ? `<div class="os-bip">${svgBarras(codBip(it), { larg: 200, alt: 34 })}</div>` : ''}${falta ? `<br><span class="erro-campo">${semEstoqueBloqueado() ? 'Sem saldo suficiente: ' : 'Estoque no sistema: '}${fmtQtd(estOS(p))}</span>` : ''}</div>${ed ? `<button class="btn-link" data-rm aria-label="Remover ${esc(it.nome)}" style="font-size:1.5rem;line-height:1">×</button>` : ''}</div>
       ${ed && it.alternativas && it.alternativas.length > 1 ? `<select data-alt style="margin-top:.4rem" aria-label="Trocar produto">${it.alternativas.map(a => `<option value="${esc(a.codigo)}"${a.codigo === it.codigo ? ' selected' : ''}>${esc(a.nome)}${a.existe ? ' – ' + brl(a.preco) + ' (est. ' + fmtQtd(a.estoque) + ')' : ' – fora do cadastro'}</option>`).join('')}</select>` : ''}
       <div class="botoes" style="align-items:center;margin-top:.4rem"><label class="peq">Qtd <input data-q type="text" inputmode="decimal" value="${esc(String(it.qtd).replace('.', ','))}" style="width:5rem;min-height:2.3rem" ${ed ? '' : 'disabled'}></label>
       <label class="peq">Preço ${ed && podePreco ? `<input data-p type="text" inputmode="decimal" value="${esc(num(it.preco).toFixed(2).replace('.', ','))}" style="width:6.5rem;min-height:2.3rem">` : `<b class="num">${brl(it.preco)}</b>`}</label>
@@ -1383,22 +1388,39 @@ function modulosBarras(v) {
     return { m: m + '101', tipo: 'EAN-8' };
   }
   if (!v || /[^\x20-\x7e]/.test(v)) return null;
-  // Code 128: só números com tamanho par usa o conjunto C (mais curto); senão, conjunto B
-  let vals;
-  if (/^\d+$/.test(v) && v.length % 2 === 0) { vals = [105]; for (let i = 0; i < v.length; i += 2) vals.push(+v.substr(i, 2)); }
-  else { vals = [104]; for (const ch of v) vals.push(ch.charCodeAt(0) - 32); }
+  // Code 128: conjunto B para letras/símbolos e C para cada trecho de números (o 2*789… fica bem mais curto)
+  const vals = vals128_(v);
   let soma = vals[0]; for (let i = 1; i < vals.length; i++) soma += vals[i] * i;
   vals.push(soma % 103, 106);
   let m = '';
   vals.forEach(x => { [...C128[x]].forEach((w, k) => { m += (k % 2 ? '0' : '1').repeat(+w); }); });
   return { m, tipo: 'Code 128' };
 }
+function vals128_(v) {
+  const out = []; let i = 0, set = '';
+  const digs = k => { let n = 0; while (k + n < v.length && /\d/.test(v[k + n])) n++; return n; };
+  while (i < v.length) {
+    let n = digs(i);
+    if (n >= 4 || (n >= 2 && n % 2 === 0 && i + n === v.length && set === 'C')) {
+      if (n % 2) { if (set !== 'B') { out.push(set ? 100 : 104); set = 'B'; } out.push(v.charCodeAt(i) - 32); i++; n--; }
+      if (set !== 'C') { out.push(set ? 99 : 105); set = 'C'; }
+      for (let j = 0; j < n; j += 2) out.push(+v.substr(i + j, 2));
+      i += n;
+    } else {
+      if (set !== 'B') { out.push(set ? 100 : 104); set = 'B'; }
+      out.push(v.charCodeAt(i) - 32); i++;
+    }
+  }
+  return out;
+}
 /** SVG do código de barras. largura em px (tela) ou mm (impressão, com unidade 'mm'). */
 function svgBarras(v, { alt = 46, larg = 260, un = 'px', texto = true } = {}) {
   const r = modulosBarras(v);
   if (!r) return '';
   const q = 10, n = r.m.length + q * 2, k = n / 115, fs = 11 * k, tx = texto ? fs * 1.2 : 0;
-  alt = alt * k; const H = alt + tx;
+  // cada barra com largura inteira (2 pontos na tela; 0,125 mm = 1 ponto na térmica, mínimo 2): sem isso o 2*789… sai espremido e o leitor não lê
+  const alto = larg / n; if (un === 'px') larg = n * Math.max(2, Math.round(larg / n)); else larg = larg >= 50 ? n * 0.125 * Math.max(2, Math.floor(larg / n / 0.125)) : Math.max(larg, n * 0.25);
+  alt = alt * k * alto * n / larg; const H = alt + tx;
   let x = q, rects = '';
   r.m.replace(/1+|0+/g, s => { if (s[0] === '1') rects += `<rect x="${x}" y="0" width="${s.length}" height="${alt}"/>`; x += s.length; return s; });
   const num = texto ? `<text x="${n / 2}" y="${alt + fs}" text-anchor="middle" font-family="Consolas,'Courier New',monospace" font-size="${fs}" font-weight="700" textLength="${Math.min(n - 8 * k, String(v).length * 8.5 * k)}" lengthAdjust="spacingAndGlyphs">${String(v).replace(/[<&>]/g, '')}</text>` : '';
@@ -1429,13 +1451,13 @@ function desenharLancarB2() {
   el.innerHTML = `<div class="bloco b2"><div class="cab b2-cab"><h2>Lançar no B2Click</h2>${o.LancadaEm ? '<span class="selo ok">lançada</span>' : '<span class="selo">a lançar</span>'}</div>
     <p class="suave peq b2-dica" style="margin-top:0">Toque em Copiar e cole no B2Click. ${o.Id && S.osSujo ? '<b>Salve a O.S. antes, para copiar os dados atualizados.</b>' : ''}</p>
     <div class="b2-campos">${linhas.map(ln).join('')}</div>
-    ${itens.length ? `<h3 style="margin:.8rem 0 .3rem">Produtos</h3><div class="b2-prods">${itens.map((i, k) => `<div>${barrasDe(i) || i.codigo ? `<div class="b2-bip">${svgBarras(barrasDe(i) || i.codigo, { larg: 250 })}<span class="suave peq">${barrasDe(i) ? 'bipar: código de barras ' + esc(barrasDe(i)) : 'bipar: código interno ' + esc(i.codigo)}</span></div>` : ''}<div class="b2-linha b2-prod"><span class="rot">${esc(i.nome)}</span><span class="b2-val num">${i.codigo ? 'cód. ' + esc(i.codigo) : 'sem código'}${barrasDe(i) ? ' · barras ' + esc(barrasDe(i)) : ''} · qtd ${fmtQtd(i.qtd)}</span>${i.codigo ? `<span class="botoes" style="flex-wrap:nowrap"><button class="btn btn-peq" data-ci="${k}">Cód.</button>${barrasDe(i) ? `<button class="btn btn-peq" data-cb="${k}">Barras</button>` : ''}<button class="btn btn-peq" data-cq="${k}">Qtd</button></span>` : '<span></span>'}</div></div>`).join('')}</div>` : ''}
+    ${itens.length ? `<h3 style="margin:.8rem 0 .3rem">Produtos</h3><div class="b2-prods">${itens.map((i, k) => `<div>${barrasDe(i) || i.codigo ? `<div class="b2-bip">${svgBarras(codBip(i), { larg: 250 })}<span class="suave peq">${'bipar: ' + (barrasDe(i) ? 'código de barras ' : 'código interno ') + esc(codBip(i))}</span></div>` : ''}<div class="b2-linha b2-prod"><span class="rot">${esc(i.nome)}</span><span class="b2-val num">${i.codigo ? 'cód. ' + esc(i.codigo) : 'sem código'}${barrasDe(i) ? ' · barras ' + esc(barrasDe(i)) : ''} · qtd ${fmtQtd(i.qtd)}</span>${i.codigo ? `<span class="botoes" style="flex-wrap:nowrap"><button class="btn btn-peq" data-ci="${k}">Cód.</button>${barrasDe(i) ? `<button class="btn btn-peq" data-cb="${k}">${num(i.qtd) > 1 && codBip(i).includes('*') ? num(i.qtd) + '*Barras' : 'Barras'}</button>` : ''}<button class="btn btn-peq" data-cq="${k}">Qtd</button></span>` : '<span></span>'}</div></div>`).join('')}</div>` : ''}
     <div class="botoes" style="margin-top:.8rem">${o.LancadaEm
       ? `<span class="suave peq" style="align-self:center">Lançada no B2Click por ${esc(o.LancadaPor)} em ${dataBR(o.LancadaEm)} ${esc(String(o.LancadaEm).slice(11, 16))}.</span><button class="btn btn-peq" id="b2Des">Desmarcar</button>`
       : '<button class="btn btn-oleo" id="b2Marca">Marcar como lançada no B2Click</button>'}</div></div>`;
   $$('[data-cp]', el).forEach(b => { b.onclick = () => copiarTexto(linhas[+b.dataset.cp][1]); });
   $$('[data-ci]', el).forEach(b => { b.onclick = () => copiarTexto(itens[+b.dataset.ci].codigo); });
-  $$('[data-cb]', el).forEach(b => { b.onclick = () => copiarTexto(barrasDe(itens[+b.dataset.cb])); });
+  $$('[data-cb]', el).forEach(b => { b.onclick = () => copiarTexto(codBip(itens[+b.dataset.cb])); });
   $$('[data-cq]', el).forEach(b => { b.onclick = () => copiarTexto(String(num(itens[+b.dataset.cq].qtd)).replace('.', ',')); });
   const marcar = desfazer => async e => ocupado(e.currentTarget, async () => {
     if (!desfazer && !await garantirSalva()) return;
@@ -1611,16 +1633,16 @@ function docOS(o, fmt) {
   const tit = 'O.S. nº ' + o.Numero;
   if (fmt === '80mm') {
     return htmlDoc(`<h1>${esc(p.Nome)}</h1>${idPosto80(p)}<p class="c">ORDEM DE SERVIÇO Nº ${esc(o.Numero)}</p><p class="c">${dataBR(o.Data)}${st ? ' – ' + st : ''}</p>${cupom ? `<p class="c">${esc(cupom)}</p>` : ''}<hr>
-      <p><b>Cliente:</b> ${esc(c.Nome)}</p>${o.Placa ? `<p><b>Placa:</b> ${esc(fmtPlaca(o.Placa))}${m ? ' – ' + esc(nomeModelo(m)) : ''}</p>` : ''}${num(o.Km) ? `<p><b>KM:</b> ${fmtKm(o.Km)}</p>` : ''}<hr>
-      <table>${o.Itens.map(i => `<tr><td colspan="2">${esc(i.nome)}</td></tr>${barrasDe(i) || i.codigo ? `<tr><td colspan="2" style="padding-top:1mm">${svgBarras(barrasDe(i) || i.codigo, { larg: 58, alt: 40, un: 'mm' })}</td></tr>` : ''}${i.codigo || barrasDe(i) ? `<tr><td colspan="2" class="peq">${i.codigo ? 'Cód. ' + esc(i.codigo) : ''}${barrasDe(i) ? (i.codigo ? ' – ' : '') + 'Barras ' + esc(barrasDe(i)) : ''}</td></tr>` : ''}<tr><td class="peq">${fmtQtd(i.qtd)} x ${brl(i.preco)}</td><td class="r">${brl(num(i.qtd) * num(i.preco))}</td></tr>`).join('')}</table><hr>
+      ${c.Codigo ? `<p style="font-size:16px;margin-bottom:1mm"><b>CÓD. CLIENTE: ${esc(c.Codigo)}</b></p>` : ''}<p><b>Cliente:</b> ${esc(c.Nome)}</p>${o.Placa ? `<p><b>Placa:</b> ${esc(fmtPlaca(o.Placa))}${m ? ' – ' + esc(nomeModelo(m)) : ''}</p>` : ''}${num(o.Km) ? `<p><b>KM:</b> ${fmtKm(o.Km)}</p>` : ''}<hr>
+      <table>${o.Itens.map(i => `<tr><td colspan="2">${esc(i.nome)}</td></tr>${barrasDe(i) || i.codigo ? `<tr><td colspan="2" style="padding-top:1mm">${svgBarras(codBip(i), { larg: 64, alt: 40, un: 'mm' })}</td></tr>` : ''}${i.codigo || barrasDe(i) ? `<tr><td colspan="2" class="peq">${i.codigo ? 'Cód. ' + esc(i.codigo) : ''}${barrasDe(i) ? (i.codigo ? ' – ' : '') + 'Barras ' + esc(barrasDe(i)) : ''}</td></tr>` : ''}<tr><td class="peq">${fmtQtd(i.qtd)} x ${brl(i.preco)}</td><td class="r">${brl(num(i.qtd) * num(i.preco))}</td></tr>`).join('')}</table><hr>
       <table><tr><td>Subtotal</td><td class="r">${brl(o.Subtotal)}</td></tr>${num(o.Desconto) ? `<tr><td>Desconto</td><td class="r">-${brl(o.Desconto)}</td></tr>` : ''}<tr><td class="g">TOTAL</td><td class="r g">${brl(o.Total)}</td></tr></table>
       ${prox ? `<hr><p class="c"><b>${esc(prox)}</b></p>` : ''}${o.Obs ? `<hr><p>${esc(o.Obs)}</p>` : ''}<hr><p class="c">Obrigado pela preferência!</p><p class="c peq">Documento sem valor fiscal.</p>`, fmt, tit);
   }
   return htmlDoc(`<table class="sem" style="border-bottom:3px solid #4A1B6D"><tr><td><h1>${esc(p.Nome)}</h1><span class="peq">${idPostoA4(p) || 'Troca de óleo'}</span></td><td class="r"><span class="g">O.S. nº ${esc(o.Numero)}</span><br>${dataBR(o.Data)}${cupom ? '<br>' + esc(cupom) : ''}${st ? '<br><b>' + st + '</b>' : ''}</td></tr></table>
-    <h2>Cliente</h2><table><tr><td><b>${esc(c.Nome)}</b>${c.Fantasia ? '<br>' + esc(c.Fantasia) : ''}</td><td>${c.Documento ? (dig(c.Documento).length === 14 ? 'CNPJ ' : 'CPF ') + esc(fmtDoc(c.Documento)) : ''}</td><td>${esc(fmtFone(c.WhatsApp || c.Fone))}${c.Email ? '<br>' + esc(c.Email) : ''}</td></tr></table>
+    <h2>Cliente</h2><table><tr>${c.Codigo ? `<td>Cód. B2Click<br><b style="font-size:17px">${esc(c.Codigo)}</b></td>` : ''}<td><b>${esc(c.Nome)}</b>${c.Fantasia ? '<br>' + esc(c.Fantasia) : ''}</td><td>${c.Documento ? (dig(c.Documento).length === 14 ? 'CNPJ ' : 'CPF ') + esc(fmtDoc(c.Documento)) : ''}</td><td>${esc(fmtFone(c.WhatsApp || c.Fone))}${c.Email ? '<br>' + esc(c.Email) : ''}</td></tr></table>
     <h2>Veículo</h2><table><tr><td>Placa <b>${esc(fmtPlaca(o.Placa))}</b></td><td>${esc(nomeModelo(m))}${m ? ' – ' + esc(m.Tipo) : ''}</td><td>KM ${num(o.Km) ? fmtKm(o.Km) : 'não informado'}</td></tr></table>
     <h2>Itens</h2><table><tr><th>Cód. interno</th><th>Cód. barras</th><th>Descrição</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Total</th></tr>
-    ${o.Itens.map(i => `<tr><td>${esc(i.codigo)}</td><td>${barrasDe(i) || i.codigo ? svgBarras(barrasDe(i) || i.codigo, { larg: 38, alt: 30, un: 'mm' }) + '<br>' : ''}${esc(barrasDe(i))}</td><td>${esc(i.nome)}</td><td class="r">${fmtQtd(i.qtd)}</td><td class="r">${brl(i.preco)}</td><td class="r">${brl(num(i.qtd) * num(i.preco))}</td></tr>`).join('')}
+    ${o.Itens.map(i => `<tr><td>${esc(i.codigo)}</td><td>${barrasDe(i) || i.codigo ? svgBarras(codBip(i), { larg: 38, alt: 30, un: 'mm' }) + '<br>' : ''}${esc(barrasDe(i))}</td><td>${esc(i.nome)}</td><td class="r">${fmtQtd(i.qtd)}</td><td class="r">${brl(i.preco)}</td><td class="r">${brl(num(i.qtd) * num(i.preco))}</td></tr>`).join('')}
     <tr><td colspan="5" class="r">Subtotal</td><td class="r">${brl(o.Subtotal)}</td></tr>${num(o.Desconto) ? `<tr><td colspan="5" class="r">Desconto</td><td class="r">-${brl(o.Desconto)}</td></tr>` : ''}<tr><td colspan="5" class="r g">Total</td><td class="r g">${brl(o.Total)}</td></tr></table>
     ${prox ? `<p class="g" style="margin-top:14px">${esc(prox)}</p>` : ''}${o.Obs ? `<h2>Observação</h2><p>${esc(o.Obs)}</p>` : ''}
     <table class="sem" style="margin-top:56px"><tr><td style="width:50%;padding-right:24px"><div style="border-top:1px solid #000;text-align:center;padding-top:4px">Responsável pelo serviço</div></td><td><div style="border-top:1px solid #000;text-align:center;padding-top:4px">Cliente</div></td></tr></table>
@@ -1849,6 +1871,82 @@ async function telaLembretes() {
   await carregar();
 }
 
+/* ============ GESTÃO DA TROCA DE ÓLEO (1.18.0): O.S., excluídas, ranking dos trocadores, clientes, pós-venda e mais usados ============ */
+const GES_ABAS = [['feitas', '🧾 O.S. feitas'], ['ranking', '🏆 Ranking'], ['clientes', '👤 Clientes'], ['pos', '⭐ Pós-venda'], ['uso', '🛢️ Mais usados'], ['excluidas', '🗑 Excluídas']];
+const GES_RANK = [['valor', 'Venda', r => brl(r.valor)], ['pecas', 'Peças', r => fmtQtd(r.pecas) + ' un'], ['os', 'O.S. fechadas', r => r.os], ['clientes', 'Cadastros', r => r.clientes], ['captacao', 'Captação', r => r.captacao], ['posFeito', 'Pós-venda', r => r.posFeito], ['voltaram', 'Voltaram com ele', r => r.voltaram]];
+const veRanking = () => pode('gestao') || (S.user.perfil === 'TROCADOR' && catLiga('RANKING_TROCADOR'));
+async function telaGestao(arg = {}) {
+  if (!veRanking()) return ir('inicio', undefined, { substituir: true }); const soRk = !pode('gestao'), semRS = soRk && (S.geral || {}).RANKING_TROCADOR === 'SEMRS', abas = soRk ? GES_ABAS.filter(a => a[0] === 'ranking') : GES_ABAS, ranks = semRS ? GES_RANK.filter(r => r[0] !== 'valor') : GES_RANK;
+  const G = S.ges = S.ges || { aba: 'feitas', per: 'mes', posto: S.posto, ord: 'valor', q: '', ordC: 'ult', fp: 'todas', de: '', ate: '' }; if (arg.aba) G.aba = arg.aba; if (soRk) G.aba = 'ranking'; if (semRS && G.ord === 'valor') G.ord = 'os';
+  const h = hojeISO(), ini = h.slice(0, 8) + '01';
+  V(`<div class="cab"><h1>${soRk ? 'Ranking dos trocadores' : 'Gestão da troca de óleo'}</h1><div class="botoes" style="margin:0"><button class="btn btn-peq" id="gXls">Planilha</button><button class="btn btn-peq" id="gImp">🖨️ PDF</button></div></div>
+    <div class="ges-filtro"><select id="gPer" aria-label="Período">${[['hoje', 'Hoje'], ['7', 'Últimos 7 dias'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['ano', 'Este ano'], ['tudo', 'Tudo'], ['per', 'Escolher datas']].map(([k, n]) => `<option value="${k}"${k === G.per ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <span id="gDatas" class="${G.per === 'per' ? '' : 'oculto'}"><input id="gDe" type="date" value="${G.de || ini}" aria-label="De"><input id="gAte" type="date" value="${G.ate || h}" aria-label="Até"></span>
+      ${S.postos.length > 1 ? `<select id="gPo" aria-label="Posto"><option value="TODOS">Todos os meus postos</option>${S.postos.map(p => `<option value="${esc(p.Codigo)}"${p.Codigo === G.posto ? ' selected' : ''}>${esc(p.Nome)}</option>`).join('')}</select>` : ''}</div>
+    <div class="abas${soRk ? ' oculto' : ''}" id="gAbas">${abas.map(([k, n]) => `<button data-a="${k}" class="${k === G.aba ? 'ativo' : ''}">${n}</button>`).join('')}</div><div id="gRes"></div>`);
+  const periodo = () => G.per === 'hoje' ? [h, h] : G.per === '7' ? [somaDiasISO(h, -6), h] : G.per === 'mes' ? [ini, h] : G.per === 'mesant' ? (f => [f.slice(0, 8) + '01', f])(somaDiasISO(ini, -1)) : G.per === 'ano' ? [h.slice(0, 4) + '-01-01', h] : G.per === 'tudo' ? ['2000-01-01', h] : [G.de || ini, G.ate || h];
+  let expo = null; const el = () => $('#gRes');
+  const busca = ph => `<input type="search" id="gQ" placeholder="${ph}" value="${esc(G.q)}" autocomplete="off">`, tem = (...x) => !G.q || norm(x.join(' ')).includes(norm(G.q));
+  const ligaBusca = () => { const b = $('#gQ'); if (b) b.oninput = () => { G.q = b.value; const p = b.selectionStart; desenhar(); const n = $('#gQ'); n.focus(); n.setSelectionRange(p, p); }; };
+  const linhaOS = (o, ex) => `<li><button class="linha-btn" data-osid="${esc(o.id)}">${o.placa ? placaHtml(o.placa) : ''}<span class="cresce"><span class="tit">Nº ${esc(o.n)} – ${esc(o.cli || 'Sem cliente')}</span><span class="sub">${dataBR(o.data)} ${esc(String(o.em).slice(11, 16))} · trocador <b>${esc(o.por)}</b>${o.caixa ? ' · caixa ' + esc(o.caixa) : ''}${o.cupom ? ' · cupom ' + esc(o.cupom) : ''}</span><span class="sub">${esc(o.itens)}</span>${ex ? `<span class="sub erro-campo">Excluída em ${dataBR(o.exEm)} por ${esc(o.exPor)}: ${esc(o.motivo)}</span>` : ''}</span><span style="text-align:right"><b class="num">${brl(o.total)}</b><br>${ex ? '' : o.st === 'FECHADA' ? '<span class="selo ok">fechada</span>' : '<span class="selo oleo">aberta</span>'}</span></button></li>`;
+  const telas = {
+    feitas(j) {
+      const F = { todas: ['Todas', () => 1], fech: ['Fechadas', o => o.st === 'FECHADA'], ab: ['Abertas', o => o.st === 'ABERTA'], lanc: ['Falta lançar', o => o.st === 'FECHADA' && !o.lancada] }, l = j.feitas.filter(F[G.fp] ? F[G.fp][1] : F.todas[1]).filter(o => tem(o.cli, o.placa, o.n, o.por, o.itens)), f = l.filter(o => o.st === 'FECHADA'), tot = f.reduce((t, o) => t + o.total, 0);
+      expo = ['O.S. feitas', ['O.S.', 'Data', 'Cliente', 'Placa', 'Trocador', 'Caixa', 'Cupom', 'Situação', 'Itens', 'Total'], l.map(o => [o.n, dataBR(o.data), o.cli, fmtPlaca(o.placa), o.por, o.caixa, o.cupom, o.st === 'FECHADA' ? 'Fechada' : 'Aberta', o.itens, o.total])];
+      return `<div class="kpis">${kpi('O.S. na lista', l.length)}${kpi('Fechadas', f.length)}${kpi('Venda', brl(tot))}${kpi('Ticket médio', brl(f.length ? tot / f.length : 0))}</div>${busca('Cliente, placa, nº, trocador ou produto')}<div class="abas" style="margin-top:.5rem">${Object.entries(F).map(([k, [n, fn]]) => `<button data-fp="${k}" class="${k === G.fp ? 'ativo' : ''}">${n} (${j.feitas.filter(fn).length})</button>`).join('')}</div>${l.length ? `<div class="bloco"><ul class="lista">${l.slice(0, 200).map(o => linhaOS(o)).join('')}</ul>${l.length > 200 ? `<p class="suave peq">Mostrando 200 de ${l.length}. Use a busca ou baixe a planilha.</p>` : ''}</div>` : '<p class="vazio">Nenhuma O.S. neste período.</p>'}`;
+    },
+    excluidas(j) {
+      const l = j.excluidas.filter(o => tem(o.cli, o.placa, o.n, o.por, o.exPor, o.motivo));
+      expo = ['O.S. excluídas', ['O.S.', 'Data', 'Cliente', 'Placa', 'Trocador', 'Total', 'Excluída em', 'Por', 'Motivo'], l.map(o => [o.n, dataBR(o.data), o.cli, fmtPlaca(o.placa), o.por, o.total, dataBR(o.exEm), o.exPor, o.motivo])];
+      return `<div class="kpis">${kpi('Excluídas', l.length)}${kpi('Valor excluído', brl(l.reduce((t, o) => t + o.total, 0)))}</div>${busca('Cliente, placa, nº, quem excluiu ou motivo')}${l.length ? `<div class="bloco" style="margin-top:.6rem"><ul class="lista">${l.map(o => linhaOS(o, true)).join('')}</ul></div>` : '<p class="vazio">Nenhuma O.S. excluída neste período.</p>'}`;
+    },
+    ranking(j) {
+      const O = ranks.find(x => x[0] === G.ord) || ranks[0], l = j.ranking.filter(r => ranks.some(x => r[x[0]] > 0) || r.abertas || r.veiculos).sort((a, b) => b[O[0]] - a[O[0]] || b.os - a.os), max = Math.max(1, ...l.map(r => r[O[0]]));
+      expo = ['Ranking dos trocadores', ['Posição', 'Trocador', 'Venda', 'Venda com O.S.', 'Venda fora do app', 'Peças', 'Peças com O.S.', 'O.S. fechadas', 'O.S. abertas', 'Trocas de óleo', 'Litros', 'Clientes cadastrados', 'Placas cadastradas', 'Captação', 'Clientes atendidos', 'Voltaram com ele', 'Pós-venda feito', 'Pós-venda total', 'Nota média', 'Excluídas'], l.map((r, i) => [i + 1, r.nome, semRS ? '' : r.valor, semRS ? '' : r.valorOS, semRS ? '' : r.valorFora, r.pecas, r.pecasOS, r.os, r.abertas, r.trocas, r.litros, r.clientes, r.veiculos, r.captacao, r.atendidos, r.voltaram, r.posFeito, r.pos, r.nota, r.excluidas])];
+      return `<p class="rot">Ordenar por</p><div class="abas">${ranks.map(x => `<button data-ord="${x[0]}" class="${x[0] === O[0] ? 'ativo' : ''}">${x[1]}</button>`).join('')}</div>${l.length ? l.map((r, i) => `<div class="bloco ges-rk${j.eu && r.login === j.eu ? ' ges-eu' : ''}"><div class="ges-rk-topo"><span class="ges-pos">${['🥇', '🥈', '🥉'][i] || (i + 1) + 'º'}</span><b class="cresce">${esc(r.nome)}${j.eu && r.login === j.eu ? ' <span class="selo oleo">você</span>' : ''}</b><b class="num ges-val">${O[2](r)}</b></div><div class="ges-barra"><i style="width:${Math.round(r[O[0]] / max * 100)}%"></i></div>
+        <div class="ges-m">${[semRS ? null : ['Venda', brl(r.valor) + (r.valorFora ? ` <small>${brl(r.valorOS)} com O.S. + ${brl(r.valorFora)} fora do app</small>` : '')], ['Peças vendidas', fmtQtd(r.pecas) + (r.pecas > r.pecasOS ? ` <small>${fmtQtd(r.pecasOS)} com O.S. + ${fmtQtd(Math.round((r.pecas - r.pecasOS) * 1000) / 1000)} fora do app</small>` : '')], ['O.S. fechadas', r.os], ['Trocas de óleo', r.trocas], ['Cadastros', r.clientes + (r.veiculos ? ` <small>${r.veiculos} placa(s)</small>` : '')], ['Captação', r.captacao], ['Voltaram com ele', r.voltaram + (r.atendidos ? ` <small>de ${r.atendidos}</small>` : '')], ['Pós-venda', r.posFeito + ` <small>de ${r.pos}</small>`], ['Nota média', r.nota ? fmtQtd(r.nota) + ' ★' : '—']].filter(Boolean).map(([a, b]) => `<span><small>${a}</small><b>${b}</b></span>`).join('')}</div></div>`).join('') : '<p class="vazio">Sem movimento neste período.</p>'}
+        ${!j.base || !j.base.ligado ? '' : j.base.dias ? `<p class="suave peq"><b>Base:</b> relatório de comissão do B2Click enviado no Parciais (${j.base.dias} dia(s), último ${dataBR(j.base.ult)}), sem combustível. O que já tem O.S. não conta de novo: relatório 10 un. e 2 com O.S. = 10 no total.</p>` : '<p class="parecidos peq">Sem relatório de comissão neste período: o ranking mostra só as O.S. Envie o relatório de vendas por vendedor no Parciais.</p>'}
+        <p class="suave peq"><b>Captação:</b> cliente cuja primeira O.S. foi com ele. <b>Voltaram com ele:</b> cliente que já tinha feito O.S. com ele e voltou no período. <b>Pós-venda:</b> conta para quem fez a O.S.</p>`;
+    },
+    clientes(j) {
+      const O = { ult: ['Última visita', (a, b) => a.ult < b.ult ? 1 : -1], v: ['Mais compraram', (a, b) => b.vPer - a.vPer || b.v - a.v], n: ['Mais visitas', (a, b) => b.n - a.n], sumido: ['Sumidos', (a, b) => (a.ult || '9') < (b.ult || '9') ? -1 : 1], novo: ['Novos', (a, b) => a.cad < b.cad ? 1 : -1] }, lim = somaDiasISO(h, -180);
+      const l = j.clientes.filter(c => tem(c.nome, c.cod, c.por, (D.veiPorCli[c.id] || []).map(v => v.Placa).join(' '))).filter(c => G.ordC === 'sumido' ? c.ult && c.ult < lim : G.ordC === 'novo' ? c.cad >= j.de && c.cad <= j.ate : true).sort(O[G.ordC][1]);
+      expo = ['Clientes', ['Cód. B2Click', 'Cliente', 'Visitas', 'Total', 'Visitas no período', 'Valor no período', 'Última visita', 'Trocador', 'Próxima troca', 'Cadastrado em', 'Cadastrado por'], l.map(c => [c.cod, c.nome, c.n, c.v, c.nPer, c.vPer, dataBR(c.ult), c.por, dataBR(c.prox), dataBR(c.cad), c.cadPor])];
+      return `<div class="kpis">${kpi('Clientes na lista', l.length)}${kpi('Vieram no período', j.clientes.filter(c => c.nPer).length)}${kpi('Novos no período', j.clientes.filter(c => c.cad >= j.de && c.cad <= j.ate).length)}${kpi('Sem vir há 6 meses', j.clientes.filter(c => c.ult && c.ult < lim).length)}</div>${busca('Nome, placa, código ou trocador')}<div class="abas" style="margin-top:.5rem">${Object.entries(O).map(([k, [n]]) => `<button data-oc="${k}" class="${k === G.ordC ? 'ativo' : ''}">${n}</button>`).join('')}</div>
+        ${l.length ? `<div class="bloco"><ul class="lista">${l.slice(0, 200).map(c => `<li><button class="linha-btn" data-cli="${esc(c.id)}"><span class="cresce"><span class="tit">${c.cod ? `<span class="suave">${esc(c.cod)}</span> ` : ''}${esc(c.nome)}</span><span class="sub">${c.ult ? `última visita ${dataBR(c.ult)} com <b>${esc(c.por)}</b>` : 'ainda sem O.S. fechada'}${c.prox ? ` · próxima troca ${dataBR(c.prox)}${c.prox < h ? ' <span class="erro-campo">vencida</span>' : ''}` : ''}</span></span><span style="text-align:right"><b class="num">${brl(c.v)}</b><br><span class="suave peq">${c.n} visita(s)</span></span></button></li>`).join('')}</ul>${l.length > 200 ? `<p class="suave peq">Mostrando 200 de ${l.length}. Use a busca ou baixe a planilha.</p>` : ''}</div>` : '<p class="vazio">Nenhum cliente.</p>'}`;
+    },
+    pos(j) {
+      const l = j.pos.filter(x => tem(x.cli, x.placa, x.os, x.por, x.res)), f = l.filter(x => x.st === 'CONCLUIDO'), nt = f.filter(x => x.nota), ruim = f.filter(x => /insatisfeito/i.test(x.res) || (x.nota && x.nota <= 2));
+      expo = ['Pós-venda', ['Gerado em', 'Cliente', 'Placa', 'O.S.', 'Trocador', 'Situação', 'Resultado', 'Nota', 'Obs.', 'Atendido por', 'Atendido em'], l.map(x => [dataBR(x.em), x.cli, fmtPlaca(x.placa), x.os, x.por, x.st === 'CONCLUIDO' ? 'Feito' : 'Pendente', x.res, x.nota || '', x.obs, x.feitoPor, dataBR(x.feitoEm)])];
+      return `<div class="kpis">${kpi('Pós-vendas', l.length)}${kpi('Feitos', f.length)}${kpi('Pendentes', l.length - f.length)}${kpi('Nota média', nt.length ? fmtQtd(Math.round(nt.reduce((t, x) => t + x.nota, 0) / nt.length * 10) / 10) + ' ★' : '—')}${kpi('Insatisfeitos', ruim.length)}</div>${busca('Cliente, placa, O.S. ou trocador')}${pode('lembretes') ? '<div class="botoes" style="margin:.6rem 0"><button class="btn btn-oleo btn-peq" id="gLem">Atender pendentes</button></div>' : ''}
+        ${l.length ? `<div class="bloco"><ul class="lista">${l.sort((a, b) => ruim.includes(b) - ruim.includes(a) || (a.st === 'CONCLUIDO') - (b.st === 'CONCLUIDO')).slice(0, 200).map(x => `<li style="padding:.6rem .1rem;display:flex;gap:.6rem;align-items:center">${x.placa ? placaHtml(x.placa) : ''}<span class="cresce"><b>${esc(x.cli)}</b><br><span class="suave peq">O.S. ${esc(x.os)} · trocador ${esc(x.por)}${x.feitoPor ? ` · atendido por ${esc(x.feitoPor)} em ${dataBR(x.feitoEm)}` : ''}</span>${x.obs ? `<br><span class="peq">“${esc(x.obs)}”</span>` : ''}</span><span style="text-align:right">${x.nota ? `<b>${x.nota} ★</b><br>` : ''}<span class="selo ${ruim.includes(x) ? 'alerta' : x.st === 'CONCLUIDO' ? 'ok' : 'oleo'}">${esc(x.st === 'CONCLUIDO' ? x.res || 'feito' : 'pendente')}</span></span></li>`).join('')}</ul></div>` : '<p class="vazio">Nenhum pós-venda neste período. Eles são criados sozinhos alguns dias depois da O.S., para cliente que autorizou mensagens.</p>'}`;
+    },
+    uso(j) {
+      expo = ['Produtos mais usados', ['Grupo', 'Código', 'Produto', 'Quantidade', 'Em quantas O.S.', 'Valor'], j.uso.flatMap(g => g.itens.map(i => [g.n, i.c, i.n, i.q, i.os, i.v]))];
+      const gs = j.uso.map(g => ({ ...g, itens: g.itens.filter(i => tem(i.n, i.c)) })).filter(g => g.itens.length);
+      return `${busca('Produto ou código')}${gs.length ? gs.map(g => { const max = g.itens[0].q || 1; return `<div class="bloco" style="margin-top:.7rem"><div class="cab"><h2>${esc(g.n)}</h2><span class="suave peq">${fmtQtd(g.itens.reduce((t, i) => t + i.q, 0))} itens · ${brl(g.itens.reduce((t, i) => t + i.v, 0))}</span></div><ol class="ges-uso">${g.itens.slice(0, G['mais_' + g.k] ? 200 : 8).map((i, k) => { const p = D.prodCod[i.c], s = p ? estOS(p) : null; return `<li><span class="ges-pos">${k + 1}º</span><span class="cresce"><b>${esc(i.n)}</b><br><span class="suave peq">${i.c ? 'cód. ' + esc(i.c) + ' · ' : ''}${i.os} O.S.${s === null ? '' : s > 0 ? ' · estoque ' + fmtQtd(s) : ' · <b class="erro-campo">sem estoque</b>'}</span><span class="ges-barra"><i style="width:${Math.round(i.q / max * 100)}%"></i></span></span><span style="text-align:right"><b class="num">${fmtQtd(i.q)}</b><br><span class="suave peq">${brl(i.v)}</span></span></li>`; }).join('')}</ol>${g.itens.length > 8 ? `<button class="btn-link" data-mais="${g.k}">${G['mais_' + g.k] ? 'Mostrar menos' : `Ver todos (${g.itens.length})`}</button>` : ''}</div>`; }).join('') : '<p class="vazio">Nenhum produto neste período.</p>'}`;
+    }
+  };
+  const desenhar = () => {
+    if (!el() || !G.j) return;
+    el().innerHTML = `<p class="suave peq">${G.per === 'tudo' ? 'Desde o começo' : dataBR(G.j.de) + ' a ' + dataBR(G.j.ate)}</p>` + telas[G.aba](G.j); ligaBusca();
+    $$('[data-fp]', el()).forEach(b => { b.onclick = () => { G.fp = b.dataset.fp; desenhar(); }; }); $$('[data-ord]', el()).forEach(b => { b.onclick = () => { G.ord = b.dataset.ord; desenhar(); }; }); $$('[data-oc]', el()).forEach(b => { b.onclick = () => { G.ordC = b.dataset.oc; desenhar(); }; });
+    $$('[data-mais]', el()).forEach(b => { b.onclick = () => { const k = 'mais_' + b.dataset.mais; G[k] = !G[k]; desenhar(); }; }); $$('[data-osid]', el()).forEach(b => { b.onclick = () => ir('os-form', { id: b.dataset.osid }); }); $$('[data-cli]', el()).forEach(b => { b.onclick = () => ir('cliente', b.dataset.cli); }); if ($('#gLem')) $('#gLem').onclick = () => ir('lembretes');
+  };
+  const carregar = async () => {
+    const [de, ate] = periodo(), k = [G.posto, de, ate].join('|'), guard = 'to_ges_' + S.posto; if (G.k !== k) { G.j = null; const g = ls(guard); if (g && g.k === k) { G.j = g.j; G.k = k; } }
+    if (G.j) desenhar(); else el().innerHTML = '<p class="vazio">Carregando…</p>';
+    const j = await api('gestaoTroca', { posto: G.posto, de, ate }); if (j.erro) throw new Error(j.erro); if (S.tela !== 'gestao' || k !== [G.posto, ...periodo()].join('|')) return; G.j = j; G.k = k; if (JSON.stringify(j).length < 400000) ls(guard, { k, j }); const foco = document.activeElement && document.activeElement.id === 'gQ'; desenhar(); if (foco) $('#gQ').focus();
+  };
+  const rec = () => carregar().catch(e => toast(e.message, 'erro'));
+  $('#gPer').onchange = () => { G.per = $('#gPer').value; $('#gDatas').classList.toggle('oculto', G.per !== 'per'); rec(); };
+  ['#gDe', '#gAte'].forEach(q => { $(q).onchange = () => { G.de = $('#gDe').value; G.ate = $('#gAte').value; if (G.de && G.ate) rec(); }; }); if ($('#gPo')) $('#gPo').onchange = () => { G.posto = $('#gPo').value; rec(); };
+  $$('#gAbas button').forEach(b => { b.onclick = () => { G.aba = b.dataset.a; G.q = ''; $$('#gAbas button').forEach(x => x.classList.toggle('ativo', x === b)); desenhar(); }; });
+  const tit = () => expo && `${expo[0]} – ${G.posto === 'TODOS' ? 'Todos os postos' : nomePosto(G.posto)} – ${dataBR(G.j.de)} a ${dataBR(G.j.ate)}`;
+  $('#gXls').onclick = e => ocupado(e.currentTarget, async () => { if (!expo) return; await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); const wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet([[tit()], [], expo[1], ...expo[2]]), expo[0].slice(0, 30)); window.XLSX.writeFile(wb, nomeArquivo(tit()).replace(/\.pdf$/, '.xlsx')); });
+  $('#gImp').onclick = e => ocupado(e.currentTarget, async () => { if (!expo) return; const din = expo[1].map(c => /^(Total|Venda|Valor)/.test(c)); const html = htmlDoc(`<h1>${esc(tit())}</h1><table><tr>${expo[1].map(c => `<th>${esc(c)}</th>`).join('')}</tr>${expo[2].map(l => `<tr>${l.map((x, i) => `<td${typeof x === 'number' ? ' class="r"' : ''}>${esc(din[i] ? brl(x) : typeof x === 'number' ? fmtQtd(x) : x)}</td>`).join('')}</tr>`).join('')}</table><p class="c peq" style="margin-top:10px"><i>Desenvolvido por J.Magno · Troca de Óleo v${VERSAO_APP} de ${window.APP_DATA} · emitido em ${dataBR(hojeISO())}</i></p>`, 'A4', tit()); await menuImprimir(() => html, tit()); });
+  await carregar();
+}
 /* ============ PAINEL (DASHBOARD) ============ */
 async function telaDashboard() {
   let per = S.perDash || 'mes', postoSel = S.posto;
@@ -2062,6 +2160,10 @@ async function telaConfig() {
         <div class="campo largo"><label>Imagens da tela de descanso</label><input type="text" data-g="DESCANSO_IMAGENS" value="${esc(W.geral.DESCANSO_IMAGENS || '')}"><span class="suave peq">Nomes de arquivos enviados ao GitHub junto com o app, ou links de imagem, separados por vírgula. Com mais de uma, elas se alternam.</span></div>
         <div class="campo largo"><label>Cupom fiscal: palavras antes do número da O.S.</label><input type="text" data-g="CUPOM_ROTULO_OS" value="${esc(W.geral.CUPOM_ROTULO_OS || '')}"><span class="suave peq">Separadas por vírgula. Ex.: no cupom “PLACA ABC1D23 OS 125”, a palavra é OS.</span></div>
         <div class="campo largo"><h3 style="margin:.6rem 0 0">Catálogo de aplicação</h3></div>
+        <div class="campo"><label>Guardar o catálogo no aparelho (busca na hora)</label><select data-g="CATALOGO_LOCAL"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_LOCAL === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
+        <div class="campo"><label>Trocador vê o ranking</label><select data-g="RANKING_TROCADOR">${[['SIM', 'Ligado, com valores'], ['SEMRS', 'Ligado, sem valores em R$'], ['NAO', 'Desligado']].map(([k, n]) => `<option value="${k}"${(W.geral.RANKING_TROCADOR || 'SIM') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="campo"><label>Ranking usa o relatório de comissão do Parciais</label><select data-g="RANKING_COMISSAO"><option value="SIM">Ligado</option><option value="NAO"${W.geral.RANKING_COMISSAO === 'NAO' ? ' selected' : ''}>Desligado (só O.S.)</option></select></div>
+        <div class="campo"><label>Código de barras com a quantidade (2*789…)</label><select data-g="BARRAS_QTD"><option value="SIM">Ligado</option><option value="NAO"${W.geral.BARRAS_QTD === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo"><label>Mostrar fonte, data e link embaixo do filtro</label><select data-g="CATALOGO_FONTE"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_FONTE === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo"><label>Botões para abrir o site do fornecedor</label><select data-g="CATALOGO_LINKS"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_LINKS === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo largo"><label>Sites dos fornecedores</label><textarea data-g="CATALOGO_SITES" rows="4">${esc(W.geral.CATALOGO_SITES || '')}</textarea><span class="suave peq">Um por linha: nome | endereço (começando com https://).</span></div>
@@ -2069,7 +2171,7 @@ async function telaConfig() {
         <div class="campo"><label>Liberar frentistas em treinamento</label><select data-g="TREINO_LIGADO"><option value="SIM">Ligado</option><option value="NAO"${W.geral.TREINO_LIGADO === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo largo"><label>Códigos dos frentistas (separe por vírgula)</label><input type="text" data-g="TREINO_CODIGOS" value="${esc(W.geral.TREINO_CODIGOS || '')}"><span class="suave peq">Entram aqui como trocador de óleo. No Parciais continuam frentistas, com a mesma meta. Tire o código quando acabar o treinamento.</span></div>
         <div class="campo largo"><h3 style="margin:.6rem 0 0">Compras por necessidade</h3></div>
-        ${[['PROCURA_LIGADA', 'Botão Solicitar compra e contagem da procura'], ['PROCURA_AUTO', 'Mais procurados entram sozinhos na Sugestão de compra'], ['ESTOQUE_PARCIAIS', 'Usar o saldo do Parciais quando for mais novo']].map(([k, r]) => `<div class="campo"><label>${r}</label><select data-g="${k}"><option value="SIM">Ligado</option><option value="NAO"${W.geral[k] === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>`).join('')}
+        ${[['PROCURA_LIGADA', 'Botão Solicitar compra e contagem da procura'], ['PROCURA_AUTO', 'Mais procurados entram sozinhos na Sugestão de compra'], ['ESTOQUE_PARCIAIS', 'Usar o saldo do Parciais quando for mais novo'], ['BAIXA_PARCIAIS', 'Baixar a venda da O.S. no estoque do Parciais']].map(([k, r]) => `<div class="campo"><label>${r}</label><select data-g="${k}"><option value="SIM">Ligado</option><option value="NAO"${W.geral[k] === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>`).join('')}
         <div class="campo"><label>Entra na sugestão a partir de quantas consultas</label><input type="text" inputmode="numeric" data-g="PROCURA_MIN_CONSULTAS" value="${esc(W.geral.PROCURA_MIN_CONSULTAS || '3')}"><span class="suave peq">Um pedido já entra na hora.</span></div>
         <div class="campo"><label>Contar a procura dos últimos (dias)</label><input type="text" inputmode="numeric" data-g="PROCURA_DIAS" value="${esc(W.geral.PROCURA_DIAS || '30')}"></div>
         <div class="campo"><span class="rot">Chave do agente impressor</span><div class="botoes" style="align-items:center"><code>${esc(W.verChave ? ch : (ch ? ch.slice(0, 4) + '••••••••' : '(sem chave)'))}</code><button class="btn btn-peq" id="gVer">${W.verChave ? 'Esconder' : 'Mostrar'}</button><button class="btn btn-peq" id="gNova">Gerar nova</button></div></div></div>
@@ -2192,7 +2294,66 @@ function prodsDoCatalogo(a) {
 }
 /* Saldo mais novo entre o Troca de Óleo e o Parciais (vem do servidor); sem ele, vale o do aparelho. */
 const saldoDe = p => p._comb ? 1 : S.saldos && S.saldos.posto === S.posto && S.saldos.itens[p.Codigo] !== undefined ? num(S.saldos.itens[p.Codigo]) : num(p.Estoque);
-const guardarSaldos = s => { if (s && s.itens) S.saldos = { ...s, posto: S.posto }; };
+const estOS = p => p._comb ? num(p.Estoque) : saldoDe(p);   // 1.18.0: na O.S. vale o saldo mais novo (relatório do Parciais menos as baixas)
+const guardarSaldos = s => { if (s && s.itens) { S.saldos = { ...s, posto: S.posto, lido: Date.now() }; ls('to_saldos_' + S.posto, S.saldos); } };
+/** Saldos: usa o que já está no aparelho e busca de novo por trás se passou de 3 min. */
+let saldosIndo = null;
+function saldosAtual() {
+  if (!(S.saldos && S.saldos.posto === S.posto)) { const g = ls('to_saldos_' + S.posto); if (g) S.saldos = g; }
+  if (S.saldos && S.saldos.posto === S.posto && Date.now() - S.saldos.lido < 180000) return Promise.resolve(false);
+  return saldosIndo = saldosIndo || api('saldosPosto').then(j => { if (j.erro) throw new Error(j.erro); guardarSaldos(j); return true; }).finally(() => { saldosIndo = null; });
+}
+/* 1.18.0: CATÁLOGO NO APARELHO. O catálogo inteiro fica guardado no navegador (IndexedDB) e a busca sai na hora, até sem internet.
+   Baixa por trás na 1ª vez e só de novo quando um catálogo muda. Desliga em Configurações › Catálogo (volta a procurar no servidor). */
+const CAT = { base: null, indo: null };
+function catBanco(modo, fn) {
+  return new Promise((ok, ruim) => { const r = indexedDB.open('troca_oleo', 1); r.onupgradeneeded = () => r.result.createObjectStore('dados'); r.onerror = () => ruim(r.error);
+    r.onsuccess = () => { const t = r.result.transaction('dados', modo), q = fn(t.objectStore('dados')); t.oncomplete = () => { r.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { r.result.close(); ruim(t.error); }; }; });
+}
+function catMontar(b) {
+  const linhas = b.linhas.map(l => { const o = {}; b.cols.forEach((c, i) => { o[c] = l[i]; }); return o; });
+  return { ver: b.ver, em: b.em, linhas };
+}
+async function catalogoLocal() {
+  if (!catLiga('CATALOGO_LOCAL')) return null;
+  if (CAT.base) return CAT.base;
+  try { const g = await catBanco('readonly', s => s.get('catalogo')); if (g) CAT.base = catMontar(g); } catch (e) { }
+  return CAT.base;
+}
+function catalogoAtualizar(ver, forcar) {
+  if (!catLiga('CATALOGO_LOCAL') || CAT.indo) return CAT.indo;
+  return CAT.indo = (async () => {
+    const b = await catalogoLocal(); if (b && b.ver === ver && Date.now() - b.em < (forcar ? 36e5 : 7 * 864e5)) return b;
+    const j = await api('catalogoBase', { ver: '' }); if (j.erro || !j.linhas) return b;
+    const g = { ver: j.ver, em: Date.now(), cols: j.cols, linhas: j.linhas }; CAT.base = catMontar(g);
+    try { await catBanco('readwrite', s => s.put(g, 'catalogo')); } catch (e) { }
+    return CAT.base;
+  })().catch(() => null).finally(() => { CAT.indo = null; });
+}
+/* Mesmas contas do servidor (buscarAplicacoes_): 24.280 = 24-280 = 24280, apelidos VW/GM/MB e ano dentro da faixa. */
+const juntaNum = s => String(s || '').replace(/(\d)[.\-](?=\d{3}(\D|$))/g, '$1');
+function anoServe(s, ano) {
+  const c4 = x => { x = +String(x).split('/').pop(); return x < 100 ? x + (x > 40 ? 1900 : 2000) : x; };
+  return (String(s).match(/(?:\d{1,2}\/)?\d{2,4}(?:→|–(?:\d{1,2}\/)?\d{2,4})/g) || []).some(f => { if (/→$/.test(f)) return ano >= c4(f.slice(0, -1)); const p = f.split('–'); return ano >= c4(p[0]) && ano <= c4(p[1]); });
+}
+const apelidos = m => { const n = norm(m); return /volkswagen/.test(n) ? 'vw volks' : /general motors|chevrolet/.test(n) ? 'gm chevrolet general motors' : /mercedes/.test(n) ? 'mb mercedes benz' : ''; };
+function catProcurar(b, { q, codigoProduto, limite = 300 }) {
+  const cod = String(codigoProduto || '').trim(), tk = norm(q).split(' ').filter(Boolean), tj = norm(juntaNum(q)).split(' ').filter(Boolean);
+  if (!tk.length && !cod) return { ok: true, lista: [], total: 0 };
+  const tem = (t, k, a) => t.includes(k) || (/^(19[5-9]\d|20[0-4]\d)$/.test(k) && anoServe(a.Motor + ' ' + a.Anos, +k));
+  const l = b.linhas.filter(a => {
+    if (cod) return String(a.CodigoProduto).split(/[;,\s]+/).includes(cod);
+    if (a._t === undefined) { const x = [a.Fornecedor, a.CodigoFornecedor, a.CodigoProduto, a.Produto, a.Tipo, a.Marca, apelidos(a.Marca), a.Modelo, a.Motor, a.Anos, a.Obs].join(' '); a._t = norm(x); a._j = norm(juntaNum(x)); }
+    return tk.every(k => tem(a._t, k, a)) || tj.every(k => tem(a._j, k, a));
+  });
+  return { ok: true, total: l.length, lista: l.slice(0, limite) };
+}
+/** Procura no aparelho; se o catálogo ainda não chegou, pergunta ao servidor como antes. */
+async function procurarAplicacoes(p) {
+  const b = await catalogoLocal(); if (b) return { ...catProcurar(b, p), local: true };
+  catalogoAtualizar('');
+  return api('buscarAplicacoes', p);
+}
 const procuraLiga = () => catLiga('PROCURA_LIGADA');
 const btnPedir = (cod, nome, forn) => procuraLiga() ? `<button class="btn btn-peq" data-pedir="${esc(cod)}" data-nome="${esc(nome)}" data-forn="${esc(forn || '')}">🛒 Solicitar compra</button>` : '';
 function ligarPedir(el, veiculo) {
@@ -2238,11 +2399,13 @@ async function telaCatalogo(arg = {}) {
   const buscar = async () => {
     const q = $('#kq').value.trim(), cod = arg.codigo || ''; if (!q && !cod) return;
     $('#kRes').innerHTML = '<p class="suave peq">Buscando…</p>';
-    let j = await api('buscarAplicacoes', cod ? { codigoProduto: cod, limite: 300 } : { q, limite: 300 });
-    if (!cod && arg.alternativas) for (const alt of arg.alternativas) { if (j.erro || (j.lista || []).length) break; if (alt && alt !== q) { j = await api('buscarAplicacoes', { q: alt, limite: 300 }); if ((j.lista || []).length) $('#kq').value = alt; } }
+    let j = await procurarAplicacoes(cod ? { codigoProduto: cod, limite: 300 } : { q, limite: 300 });
+    if (!cod && arg.alternativas) for (const alt of arg.alternativas) { if (j.erro || (j.lista || []).length) break; if (alt && alt !== q) { j = await procurarAplicacoes({ q: alt, limite: 300 }); if ((j.lista || []).length) $('#kq').value = alt; } }
     arg.alternativas = null;
     if (j.erro) throw new Error(j.erro);
-    guardarSaldos(j.saldos);
+    if (!j.local) guardarSaldos(j.saldos);
+    const espera = j.local ? saldosAtual() : Promise.resolve(false), pedido = S.catPedido = {};
+    const pintar = () => {
     const os = arg.paraOS && S.osAtual && osEditavel(S.osAtual);
     const doProd = cod && (D.prodCod[cod] || { Nome: 'produto ' + cod });
     $('#kRes').innerHTML = (doProd ? `<h3 style="margin-top:1rem">Veículos de ${esc(doProd.Nome)}</h3>` : '') + (j.lista.length ? `<p class="peq">${j.total} aplicação(ões)${j.total > j.lista.length ? ' – mostrando ' + j.lista.length : ''}.</p><ul class="lista">${j.lista.map((a, i) => {
@@ -2254,10 +2417,16 @@ async function telaCatalogo(arg = {}) {
     if (procuraLiga()) $('#kRes').insertAdjacentHTML('beforeend', '<p style="margin-top:.8rem"><button class="btn btn-peq" id="kFora">🛒 Pedir filtro que não está na lista</button></p>');
     if ($('#kFora')) $('#kFora').onclick = () => pedirCompra('', '', '', cod ? '' : q).catch(e => toast(e.message, 'erro'));
     ligarPedir($('#kRes'), cod ? '' : q);
+    $$('#kRes [data-add]').forEach(b => { b.onclick = () => { const p = D.prodCod[b.dataset.add]; if (p) { adicionarItemOS(p); toast('Adicionado na O.S.: ' + p.Nome); } }; });
+    };
+    pintar();
+    const mudou = await Promise.race([espera.catch(() => null), new Promise(r => setTimeout(r, 0, 'depois'))]);
+    if (mudou === 'depois') { espera.then(() => { if (S.catPedido === pedido && $('#kRes') && !MODAIS.length) pintar(); contar(); }).catch(() => {}); } else contar();   // o saldo novo chega por trás e atualiza as cores
     // conta como procura só quando a busca foi certeira: até 12 itens diferentes sem estoque
+    function contar() {
     const falta = {}; j.lista.forEach(a => { const ps = prodsDoCatalogo(a); if (ps.some(p => saldoDe(p) > 0)) return; if (ps.length) ps.forEach(p => { falta[p.Codigo] = { codigo: p.Codigo, nome: p.Nome, fornecedor: a.Fornecedor }; }); else if (a.CodigoFornecedor) { const k = 'FORA:' + compacto(a.CodigoFornecedor).toUpperCase(); falta[k] = { codigo: k, nome: a.Fornecedor + ' ' + a.CodigoFornecedor, fornecedor: a.Fornecedor }; } });
     const fl = Object.values(falta); if (fl.length && fl.length <= 12) contarConsulta(fl, cod ? '' : q);
-    $$('#kRes [data-add]').forEach(b => { b.onclick = () => { const p = D.prodCod[b.dataset.add]; if (p) { adicionarItemOS(p); toast('Adicionado na O.S.: ' + p.Nome); } }; });
+    }
   };
   const listar = async () => {
     const j = await api('catalogos'); if (j.erro) throw new Error(j.erro);
@@ -2309,8 +2478,8 @@ async function telaCatalogo(arg = {}) {
     };
     desenhar();
   });
+  if (arg.q || arg.codigo) await buscar();   // 1.18.0: a busca não espera a lista de catálogos
   await listar();
-  if (arg.q || arg.codigo) await buscar();
 }
 /* ============ SUGESTÃO DE COMPRA DO TROCADOR (v1.14.0) ============ */
 async function telaSugestao() {
@@ -2381,6 +2550,8 @@ function telaMais() {
     pode('cupom') && ['cupom', '🧾', 'Cupom NFC-e / NF-e (PDF ou XML)', 'Anexa o PDF à O.S. (pelo nº do cupom da baixa) e baixa o estoque'],
     pode('extrato') && ['extrato', '📄', 'Extrato de consumo', 'Por cliente, placa, pedido ou produto'],
     pode('lembretes') && ['lembretes', '🔔', 'Lembretes e pós-venda', 'Troca de óleo, aniversário e pesquisa'],
+    veRanking() && !pode('gestao') && ['gestao', '🏆', 'Ranking dos trocadores', 'Vendas, cadastros, captação, pós-venda e clientes que voltaram'],
+    pode('gestao') && ['gestao', '🏆', 'Gestão da troca de óleo', 'O.S. feitas e excluídas, ranking dos trocadores, clientes, pós-venda e mais usados'],
     pode('dashboard') && ['dashboard', '📊', 'Painel', 'Faturamento, trocas, produtos e clientes'],
     pode('ver_compra') && ['estoque', '📦', 'Histórico de estoque', 'Importações, entradas, divergências e baixas por cupom'],
     pode('importar') && ['importar', '⬆️', 'Importar produtos', 'Preço de venda, compra e estoque do sistema'],
@@ -2392,7 +2563,7 @@ function telaMais() {
     ['sair', '↩︎', 'Sair', 'Sai de todos os apps neste aparelho e apaga os dados baixados']
   ].filter(Boolean);
   V(`<div class="cab"><h1>Mais</h1></div><div class="bloco menu-mais"><ul class="lista">${it.map(([t, ic, n, d]) => `<li><button class="linha-btn" data-m="${t}"><span class="ic" aria-hidden="true">${ic}</span><span class="cresce"><span class="tit">${n}</span>${d ? `<span class="sub">${d}</span>` : ''}</span></button></li>`).join('')}</ul></div>
-    <p class="suave peq">${esc(S.user.nome)} – ${esc(PERFIS_NOME[S.user.perfil] || S.user.perfil)}. App versão ${VERSAO_APP}.</p>`);
+    <p class="suave peq">${esc(S.user.nome)} – ${esc(PERFIS_NOME[S.user.perfil] || S.user.perfil)}. App versão ${VERSAO_APP} de ${window.APP_DATA}.</p>`);
   $$('[data-m]').forEach(b => { b.onclick = () => { if (b.dataset.m === 'sair') { confirmar('Sair de todos os apps neste aparelho?', 'Sair').then(ok => { if (ok) sair(false); }); } else if (b.dataset.m === 'apps') LU.menuApps(); else if (b.dataset.m === 'senha') LU.trocarSenha().then(ok => { if (ok) toast('Trocado.'); }); else ir(b.dataset.m); }; });
 }
 
@@ -2833,12 +3004,14 @@ async function telaEstoque(arg = {}) {
 const EMBUTIDO = window.self !== window.top;
 const PAR = new URLSearchParams(location.search);
 const aoPainel = m => { if (EMBUTIDO) try { window.parent.postMessage(m, location.origin); } catch (e) { } };
+window.CREDITO_DENTRO = true; window.APP_DATA = '27/12/2026';   // data desta versão: mudar junto com VERSAO_APP
+//   // "Desenvolvido por J.Magno" aparece também na janela do Banho e do Parciais
 if (EMBUTIDO) { document.documentElement.classList.add('embutido'); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !MODAIS.length) aoPainel({ pich: 'minimizar' }); }, true); }
 const painelMinimizado = () => { try { const j = EMBUTIDO && window.parent.document.getElementById('jan'); return !!j && !j.classList.contains('aberta'); } catch (e) { return false; } };
 window.addEventListener('message', e => { if (e.origin === location.origin && (e.data || {}).pich === 'abriu' && S.tela === 'caixa' && S.cx && (!S.cx.em || Date.now() - S.cx.em > 20000)) carregarCaixa().catch(() => {}); });
 /** Login que o caixa já fez no Banho (o mesmo código e senha do login único). Não mexe na sessão dos outros apps do computador. */
 function loginDoBanho() { if (PAR.get('de') !== 'banho') return ''; try { const l = JSON.parse(localStorage.getItem('banho_lu') || 'null'); return l && /^U[0-9a-f]{40}$/.test(l.tok || '') ? l.tok : ''; } catch (e) { return ''; } }
-const telaDeEntrada = () => (PAR.get('tela') === 'caixa' || S.user.perfil === 'CAIXA') && pode('os_fechar') ? 'caixa' : 'inicio';
+const telaDeEntrada = () => (PAR.get('tela') === 'caixa' || S.user.perfil === 'CAIXA') && pode('os_fechar') ? 'caixa' : PAR.get('tela') === 'gestao' && pode('gestao') ? 'gestao' : 'inicio';
 let cxTimer = 0;
 async function telaCaixa() {
   S.cx = S.cx || { f: 'lancar', q: '', lista: null };
@@ -2867,7 +3040,7 @@ function desenharFilaCaixa(velha) {
     <p class="suave peq">${velha ? 'Atualizando…' : 'Atualizado às ' + c.em.toTimeString().slice(0, 5)} · a mais antiga primeiro</p>
     ${l.length ? `<ul class="cards">${l.map(o => { const pz = prazoOS(o) || {}; return `<li><button class="card-os ${o.LancadaEm ? 'pronta' : pz.atrasada ? 'atrasada' : 'lancar'} ${S.osAtual && S.osAtual.Id === o.Id ? 'sel' : ''}" data-id="${esc(o.Id)}">
       <span class="card-cab">${o.Placa ? placaHtml(o.Placa) : ''}<b class="cresce">Nº ${esc(o.Numero)}</b><b class="num">${brl(o.Total)}</b></span>
-      <span class="peq">${esc(o.ClienteNome || 'Sem cliente')}</span>
+      <span class="peq">${(D.cli[o.ClienteId] || {}).Codigo ? `<b>${esc(D.cli[o.ClienteId].Codigo)}</b> – ` : ''}${esc(o.ClienteNome || 'Sem cliente')}</span>
       <span class="peq suave">${dataBR(o.CriadoEm || o.Data)} ${esc(String(o.CriadoEm || '').slice(11, 16))} ${o.Status === 'ABERTA' ? '<span class="selo oleo">aberta</span>' : '<span class="selo ok">fechada</span>'}${o.LancadaEm ? ' <span class="selo ok">no B2Click</span>' : ' <span class="selo">a lançar</span>'}${pz.atrasada ? ' <span class="selo alerta">atrasada</span>' : ''}</span></button></li>`; }).join('')}</ul>` : `<p class="vazio">${q ? 'Nada encontrado.' : c.f === 'lancar' ? 'Tudo lançado. 👍' : 'Nada aqui.'}</p>`}`;
   $('#cxAt').onclick = e => ocupado(e.currentTarget, carregarCaixa);
   const b = $('#cxBusca'); b.oninput = () => { c.q = b.value; const p = b.selectionStart; desenharFilaCaixa(); const n = $('#cxBusca'); n.focus(); n.setSelectionRange(p, p); };
@@ -2886,7 +3059,7 @@ function desenharCaixaDet() {
   desenharFilaCaixa();
   const v = D.vei[o.VeiculoId], pz = prazoOS(o) || {};
   el.innerHTML = `<button class="btn btn-peq so-cel" id="cxVolta">← Lista</button><div class="quadro">
-    <div class="quadro-topo"><span class="nos">O.S. ${esc(o.Numero)}</span><span>${esc(o.ClienteNome || '')}</span><span>${o.Placa ? placaHtml(o.Placa) : ''}</span><span class="num">Total ${brl(o.Total)}</span></div>
+    <div class="quadro-topo"><span class="nos">O.S. ${esc(o.Numero)}</span><span>${(D.cli[o.ClienteId] || {}).Codigo ? `<b>${esc(D.cli[o.ClienteId].Codigo)}</b> – ` : ''}${esc(o.ClienteNome || '')}</span><span>${o.Placa ? placaHtml(o.Placa) : ''}</span><span class="num">Total ${brl(o.Total)}</span></div>
     <div class="quadro-st">${o.Status === 'ABERTA' ? '<span class="selo oleo">aberta</span>' : '<span class="selo ok">fechada</span>'}<span class="peq suave">${esc(v ? nomeModelo(D.mod[v.ModeloId]) : '')} · aberta por ${esc(o.CriadoPor || '')} em ${dataBR(o.CriadoEm)} ${esc(String(o.CriadoEm || '').slice(11, 16))}</span>${o.CupomNumero ? `<span class="peq">cupom <b>${esc(o.CupomNumero)}</b></span>` : ''}${o.CaixaNome ? `<span class="peq">caixa <b>${esc(o.CaixaNome)}</b></span>` : ''}${pz.atrasada ? `<span class="selo alerta">atrasada há ${esc(pz.resta)}</span>` : ''}</div>
     <div id="osB2"></div></div>
     <div class="cx-acoes">${o.Status === 'ABERTA' ? '<button class="btn btn-oleo" id="cxFecha">Fechar O.S. (nº do cupom)</button>' : ''}${pode('imprimir') ? '<button class="btn" id="cxImp">🖨️ Imprimir</button>' : ''}<button class="btn" id="cxAbre">Abrir para alterar</button></div>`;
@@ -2900,17 +3073,16 @@ function desenharCaixaDet() {
 const TELAS = {
   caixa: telaCaixa, inicio: telaInicio, clientes: telaClientes, cliente: telaCliente, 'cliente-form': telaClienteForm, modelos: telaModelos,
   os: telaOSLista, 'os-form': telaOSForm, produtos: telaProdutos, extrato: telaExtrato, lembretes: telaLembretes,
-  dashboard: telaDashboard, combustiveis: telaCombustiveis, catalogo: telaCatalogo, sugestao: telaSugestao, importar: telaImportar, cupom: telaCupom, estoque: telaEstoque, usuarios: telaUsuarios, config: telaConfig, mais: telaMais, senha: () => telaTrocarSenha(false)
+  dashboard: telaDashboard, gestao: telaGestao, combustiveis: telaCombustiveis, catalogo: telaCatalogo, sugestao: telaSugestao, importar: telaImportar, cupom: telaCupom, estoque: telaEstoque, usuarios: telaUsuarios, config: telaConfig, mais: telaMais, senha: () => telaTrocarSenha(false)
 };
 window.addEventListener('load', () => {
   if ('serviceWorker' in navigator && !CFG.DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
   S.geral = { ...GERAL_PADRAO, ...(ls('to_geral') || {}) };
   aplicarAparencia();
   reiniciarDescanso();
-  api('publico').then(j => { if (j && j.geral) guardarGeral(j.geral); }).catch(() => {});
-  LU.config({ app: 'troca', nome: 'Troca de Óleo', servidor: CFG.SERVIDOR, aoSair: () => { ls('to_sessao', null); Object.keys(localStorage).filter(k => k.startsWith('to_dados_')).forEach(k => ls(k, null)); }, aoMudar: x => { if (loginDoBanho()) return; if (!x || x.tok !== S.token) location.reload(); } });
+  LU.config({ app: 'troca', nome: 'Troca de Óleo', servidor: CFG.SERVIDOR, aoSair: () => { ls('to_sessao', null); Object.keys(localStorage).filter(k => /^to_(dados|saldos|ges)_/.test(k)).forEach(k => ls(k, null)); }, aoMudar: x => { if (loginDoBanho()) return; if (!x || x.tok !== S.token) location.reload(); } });
   const s = ls('to_sessao'), lu = loginDoBanho() ? { tok: loginDoBanho() } : LU.sessao();
   if (lu && s && s.token === lu.tok && s.posto) { Object.assign(S, s); entrar(); }
   else if (lu) entrarComToken(lu.tok);
-  else telaLogin();
+  else { telaLogin(); api('publico').then(j => { if (j && j.geral) guardarGeral(j.geral); }).catch(() => {}); }   // logado, isso já vem na sincronização
 });

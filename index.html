@@ -101,6 +101,7 @@ main#v:has(.fila-wrap){max-width:1300px}
 @media (min-width:821px){.embutido .so-cel{display:none}}
 .embutido .fila-det .b2{padding:.4rem .8rem}.embutido .fila-det .b2-cab,.embutido .fila-det .b2-dica:not(:has(b)){display:none}.embutido .fila-det .b2-linha{padding:.25rem 0}.embutido .fila-det .b2-bip .peq{display:none}
 .embutido .fila-lista{overflow:auto;padding-right:.3rem}.embutido .fila-det{position:static;max-height:none;overflow:auto;padding-bottom:0}
+@media (max-width:820px){.embutido .topo .txt,.embutido .topo .marca span.txt{flex-direction:column;align-items:flex-start;gap:0}.embutido .topo .txt small{white-space:nowrap}.embutido .nav button{flex-direction:column;gap:0;font-size:.68rem;padding:.25rem 0;min-width:0;overflow:hidden}.embutido .nav .ic,.embutido .nav button .ic{font-size:1.15rem}.embutido body,.embutido body.com-nav{padding-bottom:3.4rem}}
 @media (max-width:820px){.embutido .fila-wrap{height:auto;grid-template-columns:1fr}}
 @media (min-width:1150px){.embutido .b2-campos{display:grid;grid-template-columns:1fr 1fr;column-gap:1.4rem}.embutido .b2-prods{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));column-gap:1.4rem}}
 /* navegação inferior */
@@ -209,6 +210,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--oleo);outline:2px sol
 .tab td,.tab th{padding:.4rem .3rem;border-bottom:1px solid var(--linha);text-align:left}
 .tab th{color:var(--suave);font-weight:500;font-size:.8rem}
 .tab .r{text-align:right}
+.ges-filtro{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.7rem}.ges-filtro select,.ges-filtro input{width:auto;min-height:2.4rem}.ges-filtro span{display:flex;gap:.4rem}.ges-filtro .oculto{display:none}
+.ges-rk{padding:.7rem .9rem;margin-bottom:.6rem}.ges-eu{border:2px solid var(--oleo)}.ges-rk-topo{display:flex;align-items:center;gap:.6rem;font-size:1.1rem}.ges-rk-topo .cresce,#gRes li>.cresce{flex:1;min-width:0}.ges-pos{min-width:1.9rem;font-weight:700;text-align:center}.ges-val{font-size:1.25rem}
+.ges-barra{display:block;height:6px;border-radius:9px;background:var(--linha);margin:.4rem 0;overflow:hidden}.ges-barra i{display:block;height:100%;background:var(--oleo);border-radius:9px}
+.ges-m{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:.4rem .8rem;margin-top:.5rem}.ges-m span{display:flex;flex-direction:column}.ges-m>span>small{color:var(--suave);font-size:.78rem}.ges-m b small{display:block;font-size:.76rem;color:var(--suave);font-weight:400}
+.ges-uso{list-style:none;margin:0;padding:0}.ges-uso li{display:flex;gap:.6rem;align-items:center;padding:.45rem 0;border-top:1px solid var(--linha)}.ges-uso .cresce{flex:1;min-width:0}
 .rolar{overflow-x:auto}
 
 /* tela de descanso */
@@ -225,8 +231,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--oleo);outline:2px sol
 .b2-linha .rot{margin:0}
 .b2-val{font-weight:600;word-break:break-word}
 .b2-prod{grid-template-columns:1fr auto;grid-template-areas:'n b' 'v v'}.b2-prod .rot{grid-area:n;font-weight:700;color:inherit}.b2-prod .b2-val{grid-area:v;font-weight:500}.b2-prod .botoes{grid-area:b}
-.os-bip{margin:.35rem 0 .1rem}.os-bip svg{display:block;max-width:100%;background:#fff;padding:3px 6px;border-radius:4px}
-.b2-bip{padding:.6rem 0 0;text-align:center}.b2-bip svg{display:block;margin:0 auto .2rem;max-width:100%;background:#fff;padding:4px 8px;border-radius:4px}
+.os-bip{margin:.35rem 0 .1rem}.os-bip svg{display:block;max-width:100%;background:#fff}
+.b2-bip{padding:.6rem 0 0;text-align:center}.b2-bip svg{display:block;margin:0 auto .2rem;max-width:100%;background:#fff}
 .filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:.5rem}.filtros .campo{margin:0}
 @media (prefers-reduced-motion:no-preference){.descanso img{animation:surge .6s ease-out}@keyframes surge{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}}
 
@@ -264,6 +270,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--oleo);outline:2px sol
 <div id="toast" class="toast oculto" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
 <script src="../parciais-venda/login-unico.js?v=1.0.0"></script>
-<script src="app.js?v=1.17.0"></script>
+<script src="app.js?v=1.18.0"></script>
 </body>
 </html>
