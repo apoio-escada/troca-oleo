@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.18.1';
+const VERSAO_APP = '1.19.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
@@ -81,6 +81,9 @@ function aplicarAparencia() {
   document.title = (g.MARCA_SUBTITULO || 'Troca de Óleo') + ' – ' + (g.MARCA_NOME || '');
 }
 function guardarGeral(g) { if (!g) return; S.geral = { ...GERAL_PADRAO, ...g }; ls('to_geral', S.geral); aplicarAparencia(); reiniciarDescanso(); }
+/** 1.19.0: data e hora em que o preço de venda foi lançado no app (os combustíveis não têm). */
+const precoEm = p => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d:\d\d)/.exec(p.PrecoEm || p.AtualizadoEm || ''); return m ? `${m[3]}/${m[2]}${m[1] === String(new Date().getFullYear()) ? '' : '/' + m[1].slice(2)} ${m[4]}` : ''; };
+const precoEmHtml = p => precoEm(p) ? `<span class="suave peq" style="white-space:nowrap">atualizado ${precoEm(p)}</span>` : '';
 const precoDe = (p, pag) => (pag || (S.osAtual && S.osAtual.Pagamento)) === 'PRAZO' && num(p.PrecoPrazo) ? num(p.PrecoPrazo) : num(p.PrecoVenda);
 const COMB_PADRAO = [{ nome: 'Gasolina', un: 'L' }, { nome: 'Etanol', un: 'L' }, { nome: 'Diesel', un: 'L' }, { nome: 'ARLA 32 granel', un: 'L' }, { nome: 'Óleo Mobil granel', un: 'L' }];
 function combustiveisDe(posto) { try { const l = JSON.parse((S.postos.find(p => p.Codigo === posto) || {}).Combustiveis || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
@@ -977,7 +980,7 @@ function telaProdutos() {
   const mostrar = () => {
     const l = filtrados(), nomeP = (S.postos.find(p => p.Codigo === F.posto) || {}).Nome || F.posto;
     $('#pRes').textContent = `${l.length} de ${base.length} produto(s) – ${nomeP}. Saldo e preço da última importação do B2Click${ajusta ? '; toque em Ajustar para corrigir um saldo' : ''}.`;
-    $('#pLista').innerHTML = l.length ? l.slice(0, 200).map((p, i) => `<li${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? ' class="sem-est"' : ''} style="display:flex;justify-content:space-between;gap:.8rem;padding:.6rem .2rem"><span style="min-width:0"><b>${esc(p.Nome)}</b><br><span class="suave peq">Cód. ${esc(p.Codigo)}${p.Barras ? ' – barras ' + esc(p.Barras) : ''}${p.Grupo ? ' – ' + esc(p.Grupo) : ''}${p.Categoria ? ' – ' + esc(p.Categoria) : ''}${p.Rede ? ' – cadastro da rede, sem estoque importado aqui' : ''}</span>${/filtro|filtrante/.test(norm(p.Nome + ' ' + (p.Grupo || ''))) ? `<br><button class="btn-link peq" data-veic="${esc(p.Codigo)}">🚗 Veículos em que serve</button>` : ''}${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? `<br>${num(p.Estoque) > 0 ? '<span class="peq">Zerado no relatório mais novo do Parciais. </span>' : ''}${btnPedir(p.Codigo, p.Nome, '')}` : ''}</span><span style="text-align:right;white-space:nowrap" class="num"><b>${brl(p.PrecoVenda)}</b>${num(p.PrecoPrazo) ? `<br><span class="peq">a prazo ${brl(p.PrecoPrazo)}</span>` : ''}${compra && p.PrecoCompra !== undefined ? `<br><span class="suave peq">compra ${brl(p.PrecoCompra)}</span>` : ''}<br>${p._comb ? '<span class="peq suave">granel – sem estoque no app</span>' : `<span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">estoque ${fmtQtd(p.Estoque)} ${esc(p.Unidade || '')}</span>`}${ajusta && !p.Rede && !p._comb ? `<br><button class="btn-link peq" data-aj="${i}">Ajustar</button>` : ''}</span></li>`).join('') + (l.length > 200 ? `<li class="vazio">Mostrando 200 de ${l.length}. Use a busca ou os filtros, ou baixe a planilha.</li>` : '')
+    $('#pLista').innerHTML = l.length ? l.slice(0, 200).map((p, i) => `<li${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? ' class="sem-est"' : ''} style="display:flex;justify-content:space-between;gap:.8rem;padding:.6rem .2rem"><span style="min-width:0"><b>${esc(p.Nome)}</b><br><span class="suave peq">Cód. ${esc(p.Codigo)}${p.Barras ? ' – barras ' + esc(p.Barras) : ''}${p.Grupo ? ' – ' + esc(p.Grupo) : ''}${p.Categoria ? ' – ' + esc(p.Categoria) : ''}${p.Rede ? ' – cadastro da rede, sem estoque importado aqui' : ''}</span>${/filtro|filtrante/.test(norm(p.Nome + ' ' + (p.Grupo || ''))) ? `<br><button class="btn-link peq" data-veic="${esc(p.Codigo)}">🚗 Veículos em que serve</button>` : ''}${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? `<br>${num(p.Estoque) > 0 ? '<span class="peq">Zerado no relatório mais novo do Parciais. </span>' : ''}${btnPedir(p.Codigo, p.Nome, '')}` : ''}</span><span style="text-align:right;white-space:nowrap" class="num"><b>${brl(p.PrecoVenda)}</b>${num(p.PrecoPrazo) ? `<br><span class="peq">a prazo ${brl(p.PrecoPrazo)}</span>` : ''}${precoEm(p) ? '<br>' + precoEmHtml(p) : ''}${compra && p.PrecoCompra !== undefined ? `<br><span class="suave peq">compra ${brl(p.PrecoCompra)}</span>` : ''}<br>${p._comb ? '<span class="peq suave">granel – sem estoque no app</span>' : `<span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">estoque ${fmtQtd(p.Estoque)} ${esc(p.Unidade || '')}</span>`}${ajusta && !p.Rede && !p._comb ? `<br><button class="btn-link peq" data-aj="${i}">Ajustar</button>` : ''}</span></li>`).join('') + (l.length > 200 ? `<li class="vazio">Mostrando 200 de ${l.length}. Use a busca ou os filtros, ou baixe a planilha.</li>` : '')
       : `<li class="vazio">${base.length ? 'Nada encontrado com esses filtros.' : 'Nenhum produto importado para este posto ainda.'}</li>`;
     ligarPedir($('#pLista'), '');
     $$('#pLista [data-veic]').forEach(b => { b.onclick = () => ir('catalogo', { codigo: b.dataset.veic }); });
@@ -996,11 +999,11 @@ function telaProdutos() {
   $('#pScan').onclick = async () => { const c = await escanear(); if (c) { $('#pq').value = c; mostrar(); } };
   if ($('#pImp')) $('#pImp').onclick = () => ir('importar');
   const titulo = () => `Estoque ${(S.postos.find(p => p.Codigo === F.posto) || {}).Nome || F.posto} ${dataBR(hojeISO())}`;
-  const colunas = () => [['Código', 'Codigo'], ['Barras', 'Barras'], ['Produto', 'Nome'], ['Grupo', 'Grupo'], ['Categoria', 'Categoria'], ['Unid.', 'Unidade'], ['Preço à vista', 'PrecoVenda'], ['Preço a prazo', 'PrecoPrazo']].concat(compra ? [['Preço compra', 'PrecoCompra']] : []).concat([['Estoque', 'Estoque']]);
+  const colunas = () => [['Código', 'Codigo'], ['Barras', 'Barras'], ['Produto', 'Nome'], ['Grupo', 'Grupo'], ['Categoria', 'Categoria'], ['Unid.', 'Unidade'], ['Preço à vista', 'PrecoVenda'], ['Preço a prazo', 'PrecoPrazo'], ['Preço atualizado em', 'PrecoEm']].concat(compra ? [['Preço compra', 'PrecoCompra']] : []).concat([['Estoque', 'Estoque']]);
   $('#pXls').onclick = e => ocupado(e.currentTarget, async () => {
     await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
     const cs = colunas(), l = filtrados();
-    const ws = window.XLSX.utils.aoa_to_sheet([cs.map(c => c[0])].concat(l.map(p => cs.map(([, k]) => /Preco|Estoque/.test(k) ? num(p[k]) : String(p[k] ?? '')))));
+    const ws = window.XLSX.utils.aoa_to_sheet([cs.map(c => c[0])].concat(l.map(p => cs.map(([, k]) => k === 'PrecoEm' ? precoEm(p) : /Preco|Estoque/.test(k) ? num(p[k]) : String(p[k] ?? '')))));
     const wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, ws, 'Estoque');
     window.XLSX.writeFile(wb, nomeArquivo(titulo()).replace(/\.pdf$/, '.xlsx'));
   });
@@ -1008,7 +1011,7 @@ function telaProdutos() {
     const cs = colunas(), l = filtrados();
     const filtro = [F.sit && $('#fSit').selectedOptions[0].text, F.grupo && 'grupo ' + F.grupo, F.cat && 'categoria ' + F.cat].filter(Boolean).join(', ');
     const html = htmlDoc(`<table class="sem" style="border-bottom:3px solid #4A1B6D"><tr><td><h1>${esc(titulo())}</h1><span class="peq">${l.length} produto(s)${filtro ? ' – ' + esc(filtro) : ''}</span></td></tr></table>
-      <table><tr>${cs.map(c => `<th${/Preço|Estoque/.test(c[0]) ? ' class="r"' : ''}>${esc(c[0])}</th>`).join('')}</tr>${l.map(p => `<tr>${cs.map(([, k]) => /Preco/.test(k) ? `<td class="r">${brl(p[k])}</td>` : k === 'Estoque' ? `<td class="r">${fmtQtd(p[k])}</td>` : `<td>${esc(p[k] ?? '')}</td>`).join('')}</tr>`).join('')}</table>`, 'A4', titulo());
+      <table><tr>${cs.map(c => `<th${/Preço|Estoque/.test(c[0]) ? ' class="r"' : ''}>${esc(c[0])}</th>`).join('')}</tr>${l.map(p => `<tr>${cs.map(([, k]) => k === 'PrecoEm' ? `<td>${precoEm(p)}</td>` : /Preco/.test(k) ? `<td class="r">${brl(p[k])}</td>` : k === 'Estoque' ? `<td class="r">${fmtQtd(p[k])}</td>` : `<td>${esc(p[k] ?? '')}</td>`).join('')}</tr>`).join('')}</table>`, 'A4', titulo());
     await menuImprimir(() => html, titulo());
   });
   recarregar().catch(e => toast(e.message, 'erro'));
@@ -1033,8 +1036,8 @@ async function ajustarSaldo(p, posto) {
         if (num(nv) !== num(p.PrecoVenda) || num(np) !== num(p.PrecoPrazo)) {
           const jp = await api('editarPreco', { posto, codigo: p.Codigo, vista: nv, prazo: np });
           if (jp.erro) throw new Error(jp.erro);
-          p.PrecoVenda = jp.PrecoVenda; p.PrecoPrazo = jp.PrecoPrazo;
-          const loc = posto === S.posto && D.prodCod[p.Codigo]; if (loc && loc !== p) { loc.PrecoVenda = jp.PrecoVenda; loc.PrecoPrazo = jp.PrecoPrazo; }
+          p.PrecoVenda = jp.PrecoVenda; p.PrecoPrazo = jp.PrecoPrazo; p.PrecoEm = jp.PrecoEm || p.PrecoEm;
+          const loc = posto === S.posto && D.prodCod[p.Codigo]; if (loc && loc !== p) { loc.PrecoVenda = jp.PrecoVenda; loc.PrecoPrazo = jp.PrecoPrazo; loc.PrecoEm = p.PrecoEm; }
           salvarCache(); toast('Preço salvo.');
         }
       }
@@ -1058,7 +1061,7 @@ function escolherProduto({ titulo = 'Adicionar produto', permitirLivre = false }
     const fim = p => { feito = true; m.fechar(); res(p); };
     const mostrar = () => {
       const l = buscarProdutos($('#pq2', m.el).value, 40);
-      $('#pR2', m.el).innerHTML = l.length ? l.map((p, i) => `<button data-i="${i}"><span><b>${esc(p.Nome)}</b><br><span class="suave peq">${esc(p.Codigo)}${p.Barras ? ' – ' + esc(p.Barras) : ''}</span></span><span class="num" style="text-align:right">${brl(p.PrecoVenda)}<br><span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">est. ${fmtQtd(p.Estoque)}</span></span></button>`).join('') : '<p class="vazio">Nada encontrado.</p>';
+      $('#pR2', m.el).innerHTML = l.length ? l.map((p, i) => `<button data-i="${i}"><span><b>${esc(p.Nome)}</b><br><span class="suave peq">${esc(p.Codigo)}${p.Barras ? ' – ' + esc(p.Barras) : ''}</span></span><span class="num" style="text-align:right">${brl(p.PrecoVenda)}<br>${precoEm(p) ? precoEmHtml(p) + '<br>' : ''}<span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">est. ${fmtQtd(p.Estoque)}</span></span></button>`).join('') : '<p class="vazio">Nada encontrado.</p>';
       $$('#pR2 [data-i]', m.el).forEach(b => { b.onclick = () => fim(l[+b.dataset.i]); });
       return l;
     };
@@ -1313,7 +1316,7 @@ function desenharOS() {
     const q = busca.value.trim();
     if (q.length < 2) { $('#osRes').innerHTML = ''; return []; }
     const l = buscarProdutos(q, 12);
-    $('#osRes').innerHTML = l.length ? `<div class="resultados">${l.map((p, i) => `<button data-i="${i}"><span><b>${esc(p.Nome)}</b><br><span class="suave peq">${esc(p.Codigo)}</span></span><span class="num" style="text-align:right">${brl(p.PrecoVenda)}<br><span class="peq ${estOS(p) <= 0 ? 'erro-campo' : 'suave'}">est. ${fmtQtd(estOS(p))}</span></span></button>`).join('')}</div>` : '<p class="suave peq">Nada encontrado no cadastro da rede.</p>';
+    $('#osRes').innerHTML = l.length ? `<div class="resultados">${l.map((p, i) => `<button data-i="${i}"><span><b>${esc(p.Nome)}</b><br><span class="suave peq">${esc(p.Codigo)}</span></span><span class="num" style="text-align:right">${brl(p.PrecoVenda)}<br>${precoEm(p) ? precoEmHtml(p) + '<br>' : ''}<span class="peq ${estOS(p) <= 0 ? 'erro-campo' : 'suave'}">est. ${fmtQtd(estOS(p))}</span></span></button>`).join('')}</div>` : '<p class="suave peq">Nada encontrado no cadastro da rede.</p>';
     $$('#osRes [data-i]').forEach(b => { b.onclick = () => { adicionarItemOS(l[+b.dataset.i]); busca.value = ''; $('#osRes').innerHTML = ''; busca.focus(); }; });
     return l;
   };
@@ -2417,7 +2420,7 @@ async function telaCatalogo(arg = {}) {
       const ps = prodsDoCatalogo(a), tem = ps.some(p => saldoDe(p) > 0), eq = p => a.CodigoFornecedor && !compacto(p.Nome).includes(compacto(a.CodigoFornecedor)) ? ' <span class="suave">(equivalente)</span>' : '';
       return `<li class="${tem ? '' : 'sem-est'}" style="padding:.55rem .1rem"><b>${esc([a.Marca, a.Modelo].filter(Boolean).join(' '))}</b>${a.Anos ? ' <span class="suave peq">' + esc(a.Anos) + '</span>' : ''}${a.Motor ? `<br><span class="peq" style="white-space:pre-line">${esc(a.Motor)}</span>` : ''}<br>
       <span class="peq">${esc(a.Tipo || 'Produto')}: <b>${esc(a.Fornecedor)} ${esc(a.CodigoFornecedor)}</b>${a.Produto && !compacto(a.Produto).includes(compacto(a.CodigoFornecedor || '#')) ? ' ' + esc(a.Produto) : ''}</span>${fonteHtml(a)}${a.Obs ? '<br><span class="suave peq">' + esc(a.Obs) + '</span>' : ''}
-      ${ps.length ? ps.map(p => { const s = saldoDe(p); return `<div class="cat-prod"><span class="peq" ${s > 0 ? 'style="color:var(--ok)"' : ''}>${s > 0 ? '✔' : '○'} ${esc(p.Nome)}${eq(p)} – cód. ${esc(p.Codigo)} – ${brl(p.PrecoVenda)}${p._comb ? '' : s > 0 ? ' – estoque ' + fmtQtd(s) : ' – <b>sem estoque</b>'}</span> ${s > 0 ? (os ? `<button class="btn btn-peq btn-oleo" data-add="${esc(p.Codigo)}">Adicionar na O.S.</button>` : '') : btnPedir(p.Codigo, p.Nome, a.Fornecedor)}</div>`; }).join('') : `<div class="cat-prod"><span class="suave peq">○ Não temos este código no cadastro.</span> ${a.CodigoFornecedor ? btnPedir('FORA:' + compacto(a.CodigoFornecedor).toUpperCase(), [a.Fornecedor, a.CodigoFornecedor].join(' '), a.Fornecedor) : ''}</div>`}</li>`; }).join('')}</ul>`
+      ${ps.length ? ps.map(p => { const s = saldoDe(p); return `<div class="cat-prod"><span class="peq" ${s > 0 ? 'style="color:var(--ok)"' : ''}>${s > 0 ? '✔' : '○'} ${esc(p.Nome)}${eq(p)} – cód. ${esc(p.Codigo)} – ${brl(p.PrecoVenda)}${precoEm(p) ? ' <small style="color:var(--suave,#667)">(atualizado ' + precoEm(p) + ')</small>' : ''}${p._comb ? '' : s > 0 ? ' – estoque ' + fmtQtd(s) : ' – <b>sem estoque</b>'}</span> ${s > 0 ? (os ? `<button class="btn btn-peq btn-oleo" data-add="${esc(p.Codigo)}">Adicionar na O.S.</button>` : '') : btnPedir(p.Codigo, p.Nome, a.Fornecedor)}</div>`; }).join('') : `<div class="cat-prod"><span class="suave peq">○ Não temos este código no cadastro.</span> ${a.CodigoFornecedor ? btnPedir('FORA:' + compacto(a.CodigoFornecedor).toUpperCase(), [a.Fornecedor, a.CodigoFornecedor].join(' '), a.Fornecedor) : ''}</div>`}</li>`; }).join('')}</ul>`
       : `<p class="vazio">${cod ? 'Ainda não temos a aplicação deste produto. Consulte direto no site do fabricante.' : 'Nada encontrado. Tente menos palavras (ex.: só o modelo).'}</p>`);
     if (procuraLiga()) $('#kRes').insertAdjacentHTML('beforeend', '<p style="margin-top:.8rem"><button class="btn btn-peq" id="kFora">🛒 Pedir filtro que não está na lista</button></p>');
     if ($('#kFora')) $('#kFora').onclick = () => pedirCompra('', '', '', cod ? '' : q).catch(e => toast(e.message, 'erro'));
