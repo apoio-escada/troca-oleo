@@ -3,10 +3,12 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.15.0';
+const VERSAO_APP = '1.16.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
-  DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM'
+  DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM',
+  CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 const TIPOS_VEIC = ['Carro', 'SUV', 'Picape', 'Van/Utilitário', 'Caminhão', 'Carreta/Cavalo mecânico', 'Ônibus', 'Micro-ônibus', 'Moto', 'Máquina/Trator', 'Outro'];
 const TIPOS_ITEM = {
@@ -964,8 +966,10 @@ function telaProdutos() {
   const mostrar = () => {
     const l = filtrados(), nomeP = (S.postos.find(p => p.Codigo === F.posto) || {}).Nome || F.posto;
     $('#pRes').textContent = `${l.length} de ${base.length} produto(s) – ${nomeP}. Saldo e preço da última importação do B2Click${ajusta ? '; toque em Ajustar para corrigir um saldo' : ''}.`;
-    $('#pLista').innerHTML = l.length ? l.slice(0, 200).map((p, i) => `<li style="display:flex;justify-content:space-between;gap:.8rem;padding:.6rem .2rem"><span style="min-width:0"><b>${esc(p.Nome)}</b><br><span class="suave peq">Cód. ${esc(p.Codigo)}${p.Barras ? ' – barras ' + esc(p.Barras) : ''}${p.Grupo ? ' – ' + esc(p.Grupo) : ''}${p.Categoria ? ' – ' + esc(p.Categoria) : ''}${p.Rede ? ' – cadastro da rede, sem estoque importado aqui' : ''}</span></span><span style="text-align:right;white-space:nowrap" class="num"><b>${brl(p.PrecoVenda)}</b>${num(p.PrecoPrazo) ? `<br><span class="peq">a prazo ${brl(p.PrecoPrazo)}</span>` : ''}${compra && p.PrecoCompra !== undefined ? `<br><span class="suave peq">compra ${brl(p.PrecoCompra)}</span>` : ''}<br>${p._comb ? '<span class="peq suave">granel – sem estoque no app</span>' : `<span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">estoque ${fmtQtd(p.Estoque)} ${esc(p.Unidade || '')}</span>`}${ajusta && !p.Rede && !p._comb ? `<br><button class="btn-link peq" data-aj="${i}">Ajustar</button>` : ''}</span></li>`).join('') + (l.length > 200 ? `<li class="vazio">Mostrando 200 de ${l.length}. Use a busca ou os filtros, ou baixe a planilha.</li>` : '')
+    $('#pLista').innerHTML = l.length ? l.slice(0, 200).map((p, i) => `<li${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? ' class="sem-est"' : ''} style="display:flex;justify-content:space-between;gap:.8rem;padding:.6rem .2rem"><span style="min-width:0"><b>${esc(p.Nome)}</b><br><span class="suave peq">Cód. ${esc(p.Codigo)}${p.Barras ? ' – barras ' + esc(p.Barras) : ''}${p.Grupo ? ' – ' + esc(p.Grupo) : ''}${p.Categoria ? ' – ' + esc(p.Categoria) : ''}${p.Rede ? ' – cadastro da rede, sem estoque importado aqui' : ''}</span>${/filtro|filtrante/.test(norm(p.Nome + ' ' + (p.Grupo || ''))) ? `<br><button class="btn-link peq" data-veic="${esc(p.Codigo)}">🚗 Veículos em que serve</button>` : ''}${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? `<br>${num(p.Estoque) > 0 ? '<span class="peq">Zerado no relatório mais novo do Parciais. </span>' : ''}${btnPedir(p.Codigo, p.Nome, '')}` : ''}</span><span style="text-align:right;white-space:nowrap" class="num"><b>${brl(p.PrecoVenda)}</b>${num(p.PrecoPrazo) ? `<br><span class="peq">a prazo ${brl(p.PrecoPrazo)}</span>` : ''}${compra && p.PrecoCompra !== undefined ? `<br><span class="suave peq">compra ${brl(p.PrecoCompra)}</span>` : ''}<br>${p._comb ? '<span class="peq suave">granel – sem estoque no app</span>' : `<span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">estoque ${fmtQtd(p.Estoque)} ${esc(p.Unidade || '')}</span>`}${ajusta && !p.Rede && !p._comb ? `<br><button class="btn-link peq" data-aj="${i}">Ajustar</button>` : ''}</span></li>`).join('') + (l.length > 200 ? `<li class="vazio">Mostrando 200 de ${l.length}. Use a busca ou os filtros, ou baixe a planilha.</li>` : '')
       : `<li class="vazio">${base.length ? 'Nada encontrado com esses filtros.' : 'Nenhum produto importado para este posto ainda.'}</li>`;
+    ligarPedir($('#pLista'), '');
+    $$('#pLista [data-veic]').forEach(b => { b.onclick = () => ir('catalogo', { codigo: b.dataset.veic }); });
     $$('#pLista [data-aj]').forEach(b => { b.onclick = () => ajustarSaldo(l[+b.dataset.aj], F.posto).then(ok => { if (ok) mostrar(); }); });
   };
   const recarregar = async () => {
@@ -997,6 +1001,7 @@ function telaProdutos() {
     await menuImprimir(() => html, titulo());
   });
   recarregar().catch(e => toast(e.message, 'erro'));
+  api('saldosPosto').then(j => { if (j.ok && S.tela === 'produtos') { guardarSaldos(j); mostrar(); } }).catch(() => {});
 }
 async function ajustarSaldo(p, posto) {
   const lideres = listaNomes(postoAtual(posto).Lideres);
@@ -1266,7 +1271,7 @@ function desenharOS() {
   const sujo = () => { S.osSujo = true; };
   $('#osKm').oninput = () => { o.Km = dig($('#osKm').value); sujo(); };
   $('#osData').onchange = () => { o.Data = $('#osData').value; sujo(); };
-  if ($('#osCat')) $('#osCat').onclick = () => { const m = D.mod[(D.vei[o.VeiculoId] || {}).ModeloId]; ir('catalogo', { q: m ? [m.Marca, m.Modelo, m.Motor].filter(Boolean).join(' ') : '', paraOS: true }); };
+  if ($('#osCat')) $('#osCat').onclick = () => { const m = D.mod[(D.vei[o.VeiculoId] || {}).ModeloId]; ir('catalogo', { q: m ? [m.Marca, m.Modelo, m.Motor].filter(Boolean).join(' ') : '', alternativas: m ? [[m.Marca, m.Modelo].filter(Boolean).join(' '), m.Modelo] : null, paraOS: true }); };
   $('#osTroca').onchange = () => { o.TrocaOleo = $('#osTroca').checked; sujo(); };
   $('#osObs').oninput = () => { o.Obs = $('#osObs').value; sujo(); };
   $$('[data-pag]').forEach(b => { b.onclick = () => {
@@ -2053,6 +2058,17 @@ async function telaConfig() {
         <div class="campo"><label>Texto da tela de descanso</label><input type="text" data-g="DESCANSO_TEXTO" value="${esc(W.geral.DESCANSO_TEXTO || '')}"></div>
         <div class="campo largo"><label>Imagens da tela de descanso</label><input type="text" data-g="DESCANSO_IMAGENS" value="${esc(W.geral.DESCANSO_IMAGENS || '')}"><span class="suave peq">Nomes de arquivos enviados ao GitHub junto com o app, ou links de imagem, separados por vírgula. Com mais de uma, elas se alternam.</span></div>
         <div class="campo largo"><label>Cupom fiscal: palavras antes do número da O.S.</label><input type="text" data-g="CUPOM_ROTULO_OS" value="${esc(W.geral.CUPOM_ROTULO_OS || '')}"><span class="suave peq">Separadas por vírgula. Ex.: no cupom “PLACA ABC1D23 OS 125”, a palavra é OS.</span></div>
+        <div class="campo largo"><h3 style="margin:.6rem 0 0">Catálogo de aplicação</h3></div>
+        <div class="campo"><label>Mostrar fonte, data e link embaixo do filtro</label><select data-g="CATALOGO_FONTE"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_FONTE === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
+        <div class="campo"><label>Botões para abrir o site do fornecedor</label><select data-g="CATALOGO_LINKS"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_LINKS === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
+        <div class="campo largo"><label>Sites dos fornecedores</label><textarea data-g="CATALOGO_SITES" rows="4">${esc(W.geral.CATALOGO_SITES || '')}</textarea><span class="suave peq">Um por linha: nome | endereço (começando com https://).</span></div>
+        <div class="campo largo"><h3 style="margin:.6rem 0 0">Frentistas em treinamento</h3></div>
+        <div class="campo"><label>Liberar frentistas em treinamento</label><select data-g="TREINO_LIGADO"><option value="SIM">Ligado</option><option value="NAO"${W.geral.TREINO_LIGADO === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
+        <div class="campo largo"><label>Códigos dos frentistas (separe por vírgula)</label><input type="text" data-g="TREINO_CODIGOS" value="${esc(W.geral.TREINO_CODIGOS || '')}"><span class="suave peq">Entram aqui como trocador de óleo. No Parciais continuam frentistas, com a mesma meta. Tire o código quando acabar o treinamento.</span></div>
+        <div class="campo largo"><h3 style="margin:.6rem 0 0">Compras por necessidade</h3></div>
+        ${[['PROCURA_LIGADA', 'Botão Solicitar compra e contagem da procura'], ['PROCURA_AUTO', 'Mais procurados entram sozinhos na Sugestão de compra'], ['ESTOQUE_PARCIAIS', 'Usar o saldo do Parciais quando for mais novo']].map(([k, r]) => `<div class="campo"><label>${r}</label><select data-g="${k}"><option value="SIM">Ligado</option><option value="NAO"${W.geral[k] === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>`).join('')}
+        <div class="campo"><label>Entra na sugestão a partir de quantas consultas</label><input type="text" inputmode="numeric" data-g="PROCURA_MIN_CONSULTAS" value="${esc(W.geral.PROCURA_MIN_CONSULTAS || '3')}"><span class="suave peq">Um pedido já entra na hora.</span></div>
+        <div class="campo"><label>Contar a procura dos últimos (dias)</label><input type="text" inputmode="numeric" data-g="PROCURA_DIAS" value="${esc(W.geral.PROCURA_DIAS || '30')}"></div>
         <div class="campo"><span class="rot">Chave do agente impressor</span><div class="botoes" style="align-items:center"><code>${esc(W.verChave ? ch : (ch ? ch.slice(0, 4) + '••••••••' : '(sem chave)'))}</code><button class="btn btn-peq" id="gVer">${W.verChave ? 'Esconder' : 'Mostrar'}</button><button class="btn btn-peq" id="gNova">Gerar nova</button></div></div></div>
         <h3 style="margin-top:1rem">Agentes impressores</h3><ul class="lista">${W.postos.map(x => { const a = j.agentes[x.Codigo] || {}; const l = a.agentes || []; return l.length ? l.map(g => `<li class="status-agente ${g.online ? 'on' : 'off'} peq" style="padding:.35rem 0">${esc(x.Nome || x.Codigo)} – ${esc(g.nome)} (${esc(g.destinos.join(' e '))}): ${g.online ? 'ligado' : 'desligado'}${g.versao ? ' – v' + esc(g.versao) : ''}</li>`).join('') : `<li class="status-agente off peq" style="padding:.35rem 0">${esc(x.Nome || x.Codigo)}: nenhum agente</li>`; }).join('')}</ul></div>
       <div class="bloco"><div class="cab"><h2>Postos</h2><button class="btn btn-peq" id="pNovo">+ Novo posto</button></div>
@@ -2151,9 +2167,55 @@ function telaCombustiveis() {
 const CAMPOS_CAT = [
   ['CodigoFornecedor', 'Código do fornecedor (ex.: PSL55) *', /c[oó]d|refer|^ref\b|part ?n/], ['Produto', 'Produto / descrição', /produto|descri|item/], ['Tipo', 'Tipo (filtro de óleo, ar…)', /tipo|aplica[cç][aã]o do|linha|categoria/],
   ['Marca', 'Marca do veículo', /marca|montadora|fabricante/], ['Modelo', 'Modelo do veículo / carreta', /modelo|ve[ií]culo|carreta|implemento/], ['Motor', 'Motor', /motor/], ['Anos', 'Ano(s)', /ano|per[ií]odo/],
-  ['CodigoProduto', 'Código no B2Click (se tiver)', /b2click|interno|nosso/], ['Obs', 'Observação', /obs|nota/]
+  ['CodigoProduto', 'Código no B2Click (se tiver)', /b2click|interno|nosso/], ['Obs', 'Observação', /obs|nota/],
+  ['Fonte', 'Fonte da informação', /^fonte$/], ['FonteUrl', 'Link da fonte (site)', /link|url|site/], ['FonteData', 'Data da informação', /data/]
 ];
+/* v1.16.0: fonte, data e link do site embaixo de cada filtro (liga/desliga em Configurações › Catálogo de aplicação) */
+const catLiga = k => String((S.geral || {})[k] || GERAL_PADRAO[k]) !== 'NAO';
+const linkSeguro = u => /^https:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+const sitesCatalogo = () => String((S.geral || {}).CATALOGO_SITES || GERAL_PADRAO.CATALOGO_SITES).split('\n').map(l => { const i = l.lastIndexOf('|'); return i < 0 ? null : { nome: l.slice(0, i).trim(), url: linkSeguro(l.slice(i + 1)) }; }).filter(x => x && x.nome && x.url);
+function fonteHtml(a) {
+  if (!catLiga('CATALOGO_FONTE') || !(a.Fonte || a.FonteData || a.FonteUrl)) return '';
+  const u = linkSeguro(a.FonteUrl);
+  return `<br><span class="suave peq">Fonte: ${esc(a.Fonte || a.Fornecedor)}${a.FonteData ? ' – consultado em ' + dataBR(a.FonteData) : ''}${u ? ` – <a href="${esc(u)}" target="_blank" rel="noopener">Conferir no site ↗</a>` : ''}</span>`;
+}
 const compacto = s => norm(s).replace(/ /g, '');
+/** Todos os nossos produtos que servem nesta linha (o do código e os equivalentes de outra marca), com estoque primeiro. */
+function prodsDoCatalogo(a) {
+  const l = [], add = p => { if (p && !l.includes(p)) l.push(p); };
+  String(a.CodigoProduto || '').split(/[;,\s]+/).filter(Boolean).forEach(c => add(D.prodCod[c] || D.prodBar[c]));
+  if (!l.length) add(prodDoCatalogo(a));
+  return l.sort((x, y) => (saldoDe(y) > 0) - (saldoDe(x) > 0));
+}
+/* Saldo mais novo entre o Troca de Óleo e o Parciais (vem do servidor); sem ele, vale o do aparelho. */
+const saldoDe = p => p._comb ? 1 : S.saldos && S.saldos.posto === S.posto && S.saldos.itens[p.Codigo] !== undefined ? num(S.saldos.itens[p.Codigo]) : num(p.Estoque);
+const guardarSaldos = s => { if (s && s.itens) S.saldos = { ...s, posto: S.posto }; };
+const procuraLiga = () => catLiga('PROCURA_LIGADA');
+const btnPedir = (cod, nome, forn) => procuraLiga() ? `<button class="btn btn-peq" data-pedir="${esc(cod)}" data-nome="${esc(nome)}" data-forn="${esc(forn || '')}">🛒 Solicitar compra</button>` : '';
+function ligarPedir(el, veiculo) {
+  $$('[data-pedir]', el).forEach(b => { b.onclick = () => pedirCompra(b.dataset.pedir, b.dataset.nome, b.dataset.forn, veiculo).then(ok => { if (ok) { b.textContent = '✔ Solicitado'; b.disabled = true; } }).catch(e => toast(e.message, 'erro')); });
+}
+/** Consulta de item sem estoque: conta em silêncio, sem atrapalhar quem está atendendo. */
+function contarConsulta(itens, veiculo) {
+  if (!procuraLiga() || !itens.length) return;
+  api('registrarProcura', { itens: itens.map(i => ({ ...i, tipo: 'CONSULTA', veiculo })) }).catch(() => {});
+}
+function pedirCompra(codigo, nome, fornecedor, veiculo) {
+  return new Promise(ok => {
+    const livre = !codigo;
+    const m = abrirModal('Solicitar compra', `${livre ? `<div class="campo"><label for="pcN">Código ou nome do filtro/óleo *</label><input id="pcN" type="text" placeholder="Ex.: Tecfil PSL78 ou filtro de ar da Hilux 2020"></div>` : `<p><b>${esc(nome)}</b><br><span class="suave peq">Cód. ${esc(codigo.replace(/^FORA:/, 'fornecedor '))} – sem estoque</span></p>`}
+      <div class="campos" style="margin-top:.7rem"><div class="campo"><label for="pcQ">Quantidade</label><input id="pcQ" type="text" inputmode="numeric" value="1"></div><div class="campo"><label for="pcV">Para qual veículo (se souber)</label><input id="pcV" type="text" value="${esc(veiculo || '')}" placeholder="Ex.: VW 24.280 2015"></div></div>
+      <p class="suave peq">Vai para a Sugestão de compra e o gerente vê no app Parciais.</p><div class="botoes" style="margin-top:1rem"><button class="btn btn-oleo" id="pcOk">Solicitar</button></div>`);
+    $('#pcOk', m.el).onclick = e => ocupado(e.currentTarget, async () => {
+      const n = livre ? $('#pcN', m.el).value.trim() : nome; if (!n) throw new Error('Escreva o código ou o nome.');
+      const q = num($('#pcQ', m.el).value); if (!(q > 0)) throw new Error('Digite a quantidade.');
+      const r = await api('registrarProcura', { itens: [{ tipo: 'PEDIDO', codigo: codigo || 'FORA:' + compacto(n).toUpperCase().slice(0, 40), nome: n, fornecedor, qtd: q, veiculo: $('#pcV', m.el).value.trim() }] });
+      if (r.erro) throw new Error(r.erro);
+      if (r.desligado) throw new Error('A solicitação de compra está desligada nas Configurações.');
+      m.fechar(); toast('Solicitado. Já está na Sugestão de compra.'); ok(true);
+    });
+  });
+}
 function prodDoCatalogo(a) {
   const c = String(a.CodigoProduto || '').trim();
   if (c && (D.prodCod[c] || D.prodBar[c])) return D.prodCod[c] || D.prodBar[c];
@@ -2164,23 +2226,35 @@ async function telaCatalogo(arg = {}) {
   const pode_ = pode('catalogo');
   V(`<div class="cab"><h1>Catálogo de aplicação</h1></div>
     <div class="bloco"><div class="botoes" style="flex-wrap:nowrap"><input type="search" id="kq" placeholder="Veículo, motor, ano ou código (ex.: scania 124 / PSL55)" value="${esc(arg.q || '')}"><button class="btn btn-oleo" id="kB">Buscar</button></div>
-      <p class="suave peq">Procura em todas as planilhas de aplicação enviadas pelos fornecedores. Produto em verde = temos no cadastro.</p><div id="kRes"></div></div>
+      <p class="suave peq">Procura em todas as planilhas de aplicação enviadas pelos fornecedores. <b style="color:var(--ok)">Verde</b> = temos em estoque. Cinza = sem estoque.</p>${catLiga('CATALOGO_LINKS') && sitesCatalogo().length ? `<p class="rot" style="margin:.8rem 0 .3rem">Consultar direto no site</p><div class="botoes" id="kSites">${sitesCatalogo().map(s => `<a class="btn btn-peq" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.nome)} ↗</a>`).join('')}</div>` : ''}<div id="kRes"></div></div>
     <div class="bloco"><h2>Catálogos enviados</h2><div id="kLista"><p class="suave peq">Carregando…</p></div></div>
     ${pode_ ? `<div class="bloco"><h2>Anexar catálogo / planilha de fornecedor</h2>
       <div class="campos"><div class="campo"><label for="kF">Fornecedor *</label><input id="kF" placeholder="Ex.: Tecfil, Fram, Wega, Mann, Lubrax"></div>
       <div class="campo largo"><label for="kArq">Arquivo (planilha Excel/CSV ou PDF)</label><input type="file" id="kArq" accept=".xlsx,.xls,.csv,.pdf"></div>
       <label class="check campo largo"><input type="checkbox" id="kSub"><span>Substituir o catálogo anterior deste fornecedor</span></label></div><div id="kMap"></div></div>` : ''}`);
   const buscar = async () => {
-    const q = $('#kq').value.trim(); if (!q) return;
+    const q = $('#kq').value.trim(), cod = arg.codigo || ''; if (!q && !cod) return;
     $('#kRes').innerHTML = '<p class="suave peq">Buscando…</p>';
-    const j = await api('buscarAplicacoes', { q, limite: 300 });
+    let j = await api('buscarAplicacoes', cod ? { codigoProduto: cod, limite: 300 } : { q, limite: 300 });
+    if (!cod && arg.alternativas) for (const alt of arg.alternativas) { if (j.erro || (j.lista || []).length) break; if (alt && alt !== q) { j = await api('buscarAplicacoes', { q: alt, limite: 300 }); if ((j.lista || []).length) $('#kq').value = alt; } }
+    arg.alternativas = null;
     if (j.erro) throw new Error(j.erro);
+    guardarSaldos(j.saldos);
     const os = arg.paraOS && S.osAtual && osEditavel(S.osAtual);
-    $('#kRes').innerHTML = j.lista.length ? `<p class="peq">${j.total} aplicação(ões)${j.total > j.lista.length ? ' – mostrando ' + j.lista.length : ''}.</p><ul class="lista">${j.lista.map((a, i) => { const p = prodDoCatalogo(a); return `<li style="padding:.55rem .1rem"><b>${esc([a.Marca, a.Modelo, a.Motor].filter(Boolean).join(' '))}</b>${a.Anos ? ' <span class="suave peq">' + esc(a.Anos) + '</span>' : ''}<br>
-      <span class="peq">${esc(a.Tipo || 'Produto')}: <b>${esc(a.Fornecedor)} ${esc(a.CodigoFornecedor)}</b> ${esc(a.Produto)}</span>${a.Obs ? '<br><span class="suave peq">' + esc(a.Obs) + '</span>' : ''}
-      ${p ? `<br><span class="peq" style="color:var(--ok)">✔ ${esc(p.Nome)} – cód. ${esc(p.Codigo)} – ${brl(p.PrecoVenda)}${p._comb ? '' : ' – estoque ' + fmtQtd(p.Estoque)}</span>${os ? ` <button class="btn btn-peq btn-oleo" data-add="${i}">Adicionar na O.S.</button>` : ''}` : '<br><span class="suave peq">Não temos este código no cadastro de produtos.</span>'}</li>`; }).join('')}</ul>`
-      : '<p class="vazio">Nada encontrado. Tente menos palavras (ex.: só o modelo).</p>';
-    $$('#kRes [data-add]').forEach(b => { b.onclick = () => { const p = prodDoCatalogo(j.lista[+b.dataset.add]); if (p) { adicionarItemOS(p); toast('Adicionado na O.S.: ' + p.Nome); } }; });
+    const doProd = cod && (D.prodCod[cod] || { Nome: 'produto ' + cod });
+    $('#kRes').innerHTML = (doProd ? `<h3 style="margin-top:1rem">Veículos de ${esc(doProd.Nome)}</h3>` : '') + (j.lista.length ? `<p class="peq">${j.total} aplicação(ões)${j.total > j.lista.length ? ' – mostrando ' + j.lista.length : ''}.</p><ul class="lista">${j.lista.map((a, i) => {
+      const ps = prodsDoCatalogo(a), tem = ps.some(p => saldoDe(p) > 0), eq = p => a.CodigoFornecedor && !compacto(p.Nome).includes(compacto(a.CodigoFornecedor)) ? ' <span class="suave">(equivalente)</span>' : '';
+      return `<li class="${tem ? '' : 'sem-est'}" style="padding:.55rem .1rem"><b>${esc([a.Marca, a.Modelo].filter(Boolean).join(' '))}</b>${a.Anos ? ' <span class="suave peq">' + esc(a.Anos) + '</span>' : ''}${a.Motor ? `<br><span class="peq" style="white-space:pre-line">${esc(a.Motor)}</span>` : ''}<br>
+      <span class="peq">${esc(a.Tipo || 'Produto')}: <b>${esc(a.Fornecedor)} ${esc(a.CodigoFornecedor)}</b>${a.Produto && !compacto(a.Produto).includes(compacto(a.CodigoFornecedor || '#')) ? ' ' + esc(a.Produto) : ''}</span>${fonteHtml(a)}${a.Obs ? '<br><span class="suave peq">' + esc(a.Obs) + '</span>' : ''}
+      ${ps.length ? ps.map(p => { const s = saldoDe(p); return `<div class="cat-prod"><span class="peq" ${s > 0 ? 'style="color:var(--ok)"' : ''}>${s > 0 ? '✔' : '○'} ${esc(p.Nome)}${eq(p)} – cód. ${esc(p.Codigo)} – ${brl(p.PrecoVenda)}${p._comb ? '' : s > 0 ? ' – estoque ' + fmtQtd(s) : ' – <b>sem estoque</b>'}</span> ${s > 0 ? (os ? `<button class="btn btn-peq btn-oleo" data-add="${esc(p.Codigo)}">Adicionar na O.S.</button>` : '') : btnPedir(p.Codigo, p.Nome, a.Fornecedor)}</div>`; }).join('') : `<div class="cat-prod"><span class="suave peq">○ Não temos este código no cadastro.</span> ${a.CodigoFornecedor ? btnPedir('FORA:' + compacto(a.CodigoFornecedor).toUpperCase(), [a.Fornecedor, a.CodigoFornecedor].join(' '), a.Fornecedor) : ''}</div>`}</li>`; }).join('')}</ul>`
+      : `<p class="vazio">${cod ? 'Ainda não temos a aplicação deste produto. Consulte direto no site do fabricante.' : 'Nada encontrado. Tente menos palavras (ex.: só o modelo).'}</p>`);
+    if (procuraLiga()) $('#kRes').insertAdjacentHTML('beforeend', '<p style="margin-top:.8rem"><button class="btn btn-peq" id="kFora">🛒 Pedir filtro que não está na lista</button></p>');
+    if ($('#kFora')) $('#kFora').onclick = () => pedirCompra('', '', '', cod ? '' : q).catch(e => toast(e.message, 'erro'));
+    ligarPedir($('#kRes'), cod ? '' : q);
+    // conta como procura só quando a busca foi certeira: até 12 itens diferentes sem estoque
+    const falta = {}; j.lista.forEach(a => { const ps = prodsDoCatalogo(a); if (ps.some(p => saldoDe(p) > 0)) return; if (ps.length) ps.forEach(p => { falta[p.Codigo] = { codigo: p.Codigo, nome: p.Nome, fornecedor: a.Fornecedor }; }); else if (a.CodigoFornecedor) { const k = 'FORA:' + compacto(a.CodigoFornecedor).toUpperCase(); falta[k] = { codigo: k, nome: a.Fornecedor + ' ' + a.CodigoFornecedor, fornecedor: a.Fornecedor }; } });
+    const fl = Object.values(falta); if (fl.length && fl.length <= 12) contarConsulta(fl, cod ? '' : q);
+    $$('#kRes [data-add]').forEach(b => { b.onclick = () => { const p = D.prodCod[b.dataset.add]; if (p) { adicionarItemOS(p); toast('Adicionado na O.S.: ' + p.Nome); } }; });
   };
   const listar = async () => {
     const j = await api('catalogos'); if (j.erro) throw new Error(j.erro);
@@ -2188,8 +2262,8 @@ async function telaCatalogo(arg = {}) {
     $('#kLista').innerHTML = j.lista.length ? `<ul class="lista">${j.lista.map(c => `<li style="display:flex;justify-content:space-between;gap:.6rem;padding:.5rem .1rem"><span><b>${esc(c.Fornecedor)}</b> – ${esc(c.Nome)}<br><span class="suave peq">${num(c.Linhas) ? c.Linhas + ' aplicação(ões)' : 'arquivo para consulta'} – ${dataBR(c.CriadoEm)} por ${esc(c.CriadoPor)}</span></span><span class="botoes" style="flex-wrap:nowrap">${c.Url ? `<a class="btn btn-peq" href="${esc(c.Url)}" target="_blank" rel="noopener">Abrir</a>` : ''}${pode_ ? `<button class="btn btn-peq btn-perigo" data-del="${esc(c.Id)}">Excluir</button>` : ''}</span></li>`).join('')}</ul>` : '<p class="vazio">Nenhum catálogo enviado ainda.</p>';
     $$('#kLista [data-del]').forEach(b => { b.onclick = () => ocupado(b, async () => { if (!await confirmar('Excluir este catálogo e as aplicações dele?', 'Excluir', 'btn-perigo')) return; const r = await api('excluirCatalogo', { id: b.dataset.del }); if (r.erro) throw new Error(r.erro); toast('Catálogo excluído.'); listar(); }); });
   };
-  $('#kB').onclick = e => ocupado(e.currentTarget, buscar);
-  $('#kq').onkeydown = e => { if (e.key === 'Enter') ocupado(null, buscar); };
+  $('#kB').onclick = e => { arg.codigo = ''; ocupado(e.currentTarget, buscar); };
+  $('#kq').onkeydown = e => { if (e.key === 'Enter') { arg.codigo = ''; ocupado(null, buscar); } };
   if ($('#kArq')) $('#kArq').onchange = e => ocupado(null, async () => {
     const arq = e.target.files[0]; if (!arq) return;
     const forn = $('#kF').value.trim(); if (!forn) { e.target.value = ''; throw new Error('Informe o fornecedor antes de escolher o arquivo.'); }
@@ -2207,8 +2281,8 @@ async function telaCatalogo(arg = {}) {
     const cab = linhas[hi].map((c, i) => String(c || 'Coluna ' + (i + 1)).trim()), dados = linhas.slice(hi + 1).filter(r => r.some(c => String(c).trim()));
     const mapa = {}, usados = new Set();
     let salvo = null; try { salvo = JSON.parse(S.catMapa || 'null'); } catch (er) {}
-    if (salvo) Object.entries(salvo).forEach(([k, v]) => { if (v < cab.length) mapa[k] = v; });
-    else CAMPOS_CAT.forEach(([k, , re]) => { const i = cab.findIndex((c, j2) => !usados.has(j2) && re.test(norm(c))); if (i >= 0) { mapa[k] = i; usados.add(i); } });
+    if (salvo) Object.entries(salvo).forEach(([k, v]) => { if (v < cab.length) { mapa[k] = v; usados.add(v); } });
+    CAMPOS_CAT.filter(([k]) => !salvo || /^Fonte/.test(k) && mapa[k] === undefined).forEach(([k, , re]) => { const i = cab.findIndex((c, j2) => !usados.has(j2) && re.test(norm(c))); if (i >= 0) { mapa[k] = i; usados.add(i); } });
     const desenhar = () => {
       $('#kMap').innerHTML = `<h3 style="margin-top:1rem">Colunas da planilha (${dados.length} linhas)</h3><div class="campos">${CAMPOS_CAT.map(([k, r]) => `<div class="campo"><label>${r}</label><select data-k="${k}"><option value="">(não usar)</option>${cab.map((c, i) => `<option value="${i}"${mapa[k] === i ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`).join('')}</div>
         <h3>Prévia</h3>${tabela(CAMPOS_CAT.map(c => c[1].replace(/ \*| \(.*\)/g, '')), dados.slice(0, 5).map(r => CAMPOS_CAT.map(([k]) => String(mapa[k] !== undefined ? r[mapa[k]] : ''))))}
@@ -2233,7 +2307,7 @@ async function telaCatalogo(arg = {}) {
     desenhar();
   });
   await listar();
-  if (arg.q) await buscar();
+  if (arg.q || arg.codigo) await buscar();
 }
 /* ============ SUGESTÃO DE COMPRA DO TROCADOR (v1.14.0) ============ */
 async function telaSugestao() {
@@ -2241,7 +2315,13 @@ async function telaSugestao() {
   const j = await api('sugestaoCompra', { posto: S.posto });
   if (j.erro) throw new Error(j.erro);
   const sug = {}; (j.lista || []).forEach(x => { sug[String(x.codigo)] = x; });
-  const prods = D.produtos.filter(p => !p._comb);
+  guardarSaldos(j.saldos);
+  const nec = {}; (j.necessidade || []).forEach(x => { nec[x.codigo] = x; });
+  // itens pedidos que ainda não estão no cadastro entram na lista também
+  const fora = [...(j.lista || []).map(x => ({ c: String(x.codigo), n: x.nome })), ...(j.necessidade || []).map(x => ({ c: x.codigo, n: x.nome }))].filter((x, i, l) => !D.prodCod[x.c] && l.findIndex(y => y.c === x.c) === i).map(x => ({ Codigo: x.c, Nome: x.n || x.c, Estoque: '0', _fora: true, _n: norm(x.n + ' ' + x.c) }));
+  const prods = D.produtos.filter(p => !p._comb).concat(fora);
+  const nomeDe = cod => (D.prodCod[cod] || fora.find(x => x.Codigo === cod) || {}).Nome;
+  const pts = p => (nec[p.Codigo] || {}).pontos || 0;
   const grupos = [...new Set(prods.map(p => p.Grupo || p.Categoria || '').filter(Boolean))].sort();
   const ed = {}; // alterações ainda não salvas
   const st = { q: '', g: S.sugGrupo || '', so: false, baixo: false };
@@ -2249,7 +2329,7 @@ async function telaSugestao() {
     <div class="bloco"><p class="peq">Digite <b>quanto precisa comprar</b> de cada produto (pode deixar em branco). O gerente, a triagem e os líderes veem no app Parciais, ao lado da sugestão do sistema e do B2Click.</p>
       <div class="campos"><div class="campo"><label for="sgQ">Buscar</label><input id="sgQ" type="search" placeholder="Nome ou código"></div>
       <div class="campo"><label for="sgG">Grupo</label><select id="sgG"><option value="">Todos</option>${grupos.map(g => `<option ${g === st.g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div></div>
-      <div class="botoes"><label class="check"><input type="checkbox" id="sgSo"> Só os que já têm sugestão</label><label class="check"><input type="checkbox" id="sgBx"> Estoque zerado ou negativo</label></div>
+      <div class="botoes"><label class="check"><input type="checkbox" id="sgSo"> Só os que já têm sugestão</label><label class="check"><input type="checkbox" id="sgBx"> Estoque zerado ou negativo</label>${Object.keys(nec).length ? `<label class="check"><input type="checkbox" id="sgNc"> 🔥 Só os mais procurados (${Object.keys(nec).length})</label>` : ''}</div>${procuraLiga() ? '<button class="btn btn-peq" id="sgFora" style="margin-top:.5rem">🛒 Pedir item que não está na lista</button>' : ''}
       <p class="suave peq" id="sgInfo"></p></div>
     <div class="bloco" id="sgL"></div>
     <div style="position:sticky;bottom:72px;z-index:3;padding:.4rem 0"><button class="btn btn-oleo largo" id="sgSalvar">Salvar sugestão</button></div>`);
@@ -2257,15 +2337,16 @@ async function telaSugestao() {
     const q = norm(st.q);
     let l = prods.filter(p => (!st.g || (p.Grupo || p.Categoria || '') === st.g) && (!q || p._n.includes(q)));
     if (st.so) l = l.filter(p => ed[p.Codigo] !== undefined ? num(ed[p.Codigo].qtd) > 0 : !!sug[p.Codigo]);
-    if (st.baixo) l = l.filter(p => num(p.Estoque) <= 0);
-    l.sort((a, b) => (sug[b.Codigo] ? 1 : 0) - (sug[a.Codigo] ? 1 : 0) || String(a.Nome).localeCompare(String(b.Nome)));
+    if (st.baixo) l = l.filter(p => saldoDe(p) <= 0);
+    if (st.nec) l = l.filter(pts);
+    l.sort((a, b) => pts(b) - pts(a) || (sug[b.Codigo] ? 1 : 0) - (sug[a.Codigo] ? 1 : 0) || String(a.Nome).localeCompare(String(b.Nome)));
     const n = Object.keys(sug).length;
     $('#sgInfo').textContent = `${l.length} produto(s) na lista · ${n} com sugestão salva${Object.keys(ed).length ? ' · ' + Object.keys(ed).length + ' alteração(ões) não salva(s)' : ''}`;
-    $('#sgL').innerHTML = l.length ? `<ul class="lista">${l.slice(0, 300).map(p => { const x = ed[p.Codigo] || sug[p.Codigo] || {}; return `<li style="display:flex;gap:.6rem;align-items:center;padding:.45rem .1rem">
-      <span class="cresce"><b>${esc(p.Nome)}</b><br><span class="suave peq">cód. ${esc(p.Codigo)} · estoque <b style="color:${num(p.Estoque) <= 0 ? 'var(--perigo,#c0392b)' : 'inherit'}">${fmtQtd(p.Estoque)}</b>${sug[p.Codigo] ? ' · salvo por ' + esc(sug[p.Codigo].por || '') : ''}</span></span>
+    $('#sgL').innerHTML = l.length ? `<ul class="lista">${l.slice(0, 300).map(p => { const x = ed[p.Codigo] || sug[p.Codigo] || {}; return `<li style="display:flex;flex-wrap:wrap;gap:.4rem .6rem;align-items:center;padding:.45rem .1rem">
+      <span class="cresce" style="flex:1 1 15rem"><b>${esc(p.Nome)}</b><br>${nec[p.Codigo] ? `<span class="peq" style="color:var(--alerta)">🔥 ${[nec[p.Codigo].pedidos ? nec[p.Codigo].pedidos + ' pedido(s)' : '', nec[p.Codigo].consultas ? nec[p.Codigo].consultas + ' consulta(s)' : ''].filter(Boolean).join(' e ')} sem ter no estoque${nec[p.Codigo].veiculos.length ? ' – ' + esc(nec[p.Codigo].veiculos.join('; ')) : ''}</span><br>` : ''}<span class="suave peq">${p._fora ? '<b>fora do cadastro</b>' : 'cód. ' + esc(p.Codigo)} · estoque <b style="color:${saldoDe(p) <= 0 ? 'var(--perigo,#c0392b)' : 'inherit'}">${fmtQtd(saldoDe(p))}</b>${sug[p.Codigo] ? ' · salvo por ' + esc(sug[p.Codigo].por || '') : ''}</span></span>
       <input data-sq="${esc(p.Codigo)}" inputmode="decimal" placeholder="qtd" value="${x.qtd ? esc(fmtQtd(x.qtd)) : ''}" style="width:5.5rem;text-align:right" aria-label="Quantidade a comprar de ${esc(p.Nome)}">
       <input data-so="${esc(p.Codigo)}" placeholder="obs." value="${esc(x.obs || '')}" style="width:8rem" aria-label="Observação"></li>`; }).join('')}</ul>${l.length > 300 ? '<p class="suave peq">Mostrando 300. Use a busca ou o grupo.</p>' : ''}` : '<p class="vazio">Nenhum produto.</p>';
-    const marca = cod => { const p = D.prodCod[cod] || {}; ed[cod] = { codigo: cod, nome: p.Nome, qtd: $(`[data-sq="${CSS.escape(cod)}"]`).value, obs: $(`[data-so="${CSS.escape(cod)}"]`).value }; };
+    const marca = cod => { ed[cod] = { codigo: cod, nome: nomeDe(cod), qtd: $(`[data-sq="${CSS.escape(cod)}"]`).value, obs: $(`[data-so="${CSS.escape(cod)}"]`).value }; };
     $$('#sgL [data-sq]').forEach(i => { i.oninput = () => marca(i.dataset.sq); });
     $$('#sgL [data-so]').forEach(i => { i.oninput = () => marca(i.dataset.so); });
   };
@@ -2273,6 +2354,8 @@ async function telaSugestao() {
   $('#sgG').onchange = e => { st.g = e.target.value; S.sugGrupo = st.g; desenhar(); };
   $('#sgSo').onchange = e => { st.so = e.target.checked; desenhar(); };
   $('#sgBx').onchange = e => { st.baixo = e.target.checked; desenhar(); };
+  if ($('#sgNc')) $('#sgNc').onchange = e => { st.nec = e.target.checked; desenhar(); };
+  if ($('#sgFora')) $('#sgFora').onclick = () => pedirCompra('', '', '', '').then(ok => { if (ok) telaSugestao(); }).catch(e => toast(e.message, 'erro'));
   $('#sgSalvar').onclick = e => ocupado(e.currentTarget, async () => {
     const itens = Object.values(ed).map(x => ({ codigo: x.codigo, nome: x.nome, qtd: num(x.qtd), obs: String(x.obs || '').trim() }));
     if (!itens.length) return toast('Nada para salvar.');

@@ -133,6 +133,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--oleo);outline:2px sol
 .barra-acoes{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom,0px));background:var(--fundo);padding:.6rem 0;display:flex;flex-wrap:wrap;gap:.5rem;z-index:5;border-top:1px solid var(--linha)}
 
 .selo{display:inline-block;font-size:.75rem;font-weight:600;padding:.12rem .45rem;border-radius:999px;background:var(--sup2);border:1px solid var(--linha);white-space:nowrap}
+.sem-est,.sem-est b,.sem-est a,.sem-est span,.sem-est .btn-link{color:#8a8a8a!important}
+.sem-est [data-pedir]{color:var(--tinta)!important;border-color:var(--oleo,#FFC20E);font-weight:700}
+.cat-prod{display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:center;margin-top:.3rem}
 .selo.ok{background:var(--ok-claro);color:var(--ok);border-color:transparent}
 .selo.alerta{background:var(--alerta-claro);color:var(--alerta);border-color:transparent}
 .selo.oleo{background:var(--oleo-claro);color:var(--oleo-escuro);border-color:transparent}
@@ -229,6 +232,6 @@ input:focus,select:focus,textarea:focus{border-color:var(--oleo);outline:2px sol
 <div id="toast" class="toast oculto" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
 <script src="../parciais-venda/login-unico.js?v=1.0.0"></script>
-<script src="app.js?v=1.15.0"></script>
+<script src="app.js?v=1.16.0"></script>
 </body>
 </html>
