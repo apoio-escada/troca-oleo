@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.17.0';   // 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
+const VERSAO = '1.17.1';   // 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -156,7 +156,7 @@ function cel_(v) {
 /* 1.17.0 – DESEMPENHO. Cada aba é lida UMA vez por pedido (MEMO_) e as mais usadas ficam no CacheService por 10 min, com versão:
    toda gravação troca a versão e a cópia deixa de valer. Dentro da trava (travar_) os dados vêm sempre da planilha.
    Mexeu à mão na planilha? Aparece em até 10 min, ou na hora pelo botão Atualizar do app. */
-const ABAS_VCACHE = ['Config', 'Postos', 'Usuarios', 'Clientes', 'Veiculos', 'Modelos', 'Produtos', 'OS', 'Catalogos'];
+const ABAS_VCACHE = ['Config', 'Postos', 'Usuarios', 'Clientes', 'Veiculos', 'Modelos', 'Produtos', 'OS', 'Catalogos', 'Lembretes'];
 const ABAS_FIXAS = { Config: 'Chave', Postos: 'Codigo', Usuarios: 'Login' };   // mudam pouco: na trava também valem do cache (gravar_ confere a linha)
 let MEMO_ = { v: {}, sujas: {}, trava: false, semCache: false, cfg: null }, MED_ = null, MED_T0_ = 0;
 function memoNovo_() { MEMO_ = { v: {}, sujas: {}, trava: false, semCache: false, cfg: null }; }
@@ -1202,7 +1202,7 @@ function gestaoTroca_(p, u) {
       const rel = comissaoTrocadores_(po, de, ate, troc), dia = {}; rel.dias.forEach(function (d) { dia[d] = 1; if (d > base.ult) base.ult = d; }); base.dias = Math.max(base.dias, rel.dias.length);
       Object.keys(rel.v).forEach(function (vd) { const r = r_(vd), meus = osV[po + '|' + vd] || {};
         Object.keys(rel.v[vd]).forEach(function (c) { const y = rel.v[vd][c], comOS = (meus[c] || []).reduce(function (t, x) { return t + (dia[x[0]] ? x[1] : 0); }, 0), fora = Math.max(0, y[0] - comOS); if (fora < 0.0005) return;
-          const vf = y[0] ? y[1] * fora / y[0] : 0; r.pecas += fora; r.valor += vf; r.valorFora += vf; }); });
+          const vf = y[0] ? y[1] * fora / y[0] : 0; if (c !== '10008') r.pecas += fora; r.valor += vf; r.valorFora += vf; }); });
     } catch (e) { base.erro = String(e.message || e).slice(0, 120); }
   });
   todas.forEach(function (o) { if (o.Status === 'ABERTA' && no(o.Data)) r_(o.CriadoPor).abertas++; if (o.Status === 'EXCLUIDA' && no(o.ExcluidoEm)) r_(o.CriadoPor).excluidas++; });
