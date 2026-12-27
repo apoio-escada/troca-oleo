@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.18.0';
+const VERSAO_APP = '1.18.1';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
@@ -244,9 +244,14 @@ async function sincronizar(silencioso, fresco) {
   try {
     const j = await api('sync', { posto: S.posto, ver: fresco ? '' : D.ver || '', fresco: !!fresco });   // 1.18.0: se nada mudou, o servidor não manda a lista de novo
     if (j.erro) throw new Error(j.erro);
+    const acesso = () => (S.user.perms || []).join() + '|' + veRanking(), antes = acesso();
     if (!j.iguais) Object.assign(D, { clientes: j.clientes, veiculos: j.veiculos, modelos: j.modelos, produtos: j.produtos });
     D.ts = j.ts; D.ver = j.ver || '';
-    S.user = j.usuario; S.postos = j.postos; S.agente = j.agente; salvarSessao(); const vr = veRanking(); guardarGeral(j.geral); if (vr !== veRanking() && $('#nav')) { montarShell(); render(S.tela === 'gestao' && !veRanking() ? 'inicio' : S.tela, PILHA.length ? PILHA[PILHA.length - 1].arg : undefined); }
+    S.user = j.usuario; S.postos = j.postos; S.agente = j.agente; salvarSessao(); guardarGeral(j.geral);
+    if (antes !== acesso() && $('#nav')) {   // o acesso mudou (perfil ou liga/desliga): refaz o menu sem precisar sair
+      montarShell(); const t = S.tela === 'gestao' && !veRanking() ? 'inicio' : S.tela === 'inicio' && PILHA.length === 1 ? telaDeEntrada() : S.tela;
+      if (t !== S.tela) ir(t, undefined, { substituir: true }); else render(t, PILHA.length ? PILHA[PILHA.length - 1].arg : undefined);
+    }
     indexar(); salvarCache(); if (j.cat) catalogoAtualizar(j.cat, fresco);
     marcarSync('ok');
     if (!silencioso) toast('Dados atualizados.');
@@ -1873,7 +1878,7 @@ async function telaLembretes() {
 
 /* ============ GESTÃO DA TROCA DE ÓLEO (1.18.0): O.S., excluídas, ranking dos trocadores, clientes, pós-venda e mais usados ============ */
 const GES_ABAS = [['feitas', '🧾 O.S. feitas'], ['ranking', '🏆 Ranking'], ['clientes', '👤 Clientes'], ['pos', '⭐ Pós-venda'], ['uso', '🛢️ Mais usados'], ['excluidas', '🗑 Excluídas']];
-const GES_RANK = [['valor', 'Venda', r => brl(r.valor)], ['pecas', 'Peças', r => fmtQtd(r.pecas) + ' un'], ['os', 'O.S. fechadas', r => r.os], ['clientes', 'Cadastros', r => r.clientes], ['captacao', 'Captação', r => r.captacao], ['posFeito', 'Pós-venda', r => r.posFeito], ['voltaram', 'Voltaram com ele', r => r.voltaram]];
+const GES_RANK = [['valor', 'Venda', r => brl(r.valor)], ['pecas', 'Quantidade', r => fmtQtd(r.pecas)], ['os', 'O.S. fechadas', r => r.os], ['clientes', 'Cadastros', r => r.clientes], ['captacao', 'Captação', r => r.captacao], ['posFeito', 'Pós-venda', r => r.posFeito], ['voltaram', 'Voltaram com ele', r => r.voltaram]];
 const veRanking = () => pode('gestao') || (S.user.perfil === 'TROCADOR' && catLiga('RANKING_TROCADOR'));
 async function telaGestao(arg = {}) {
   if (!veRanking()) return ir('inicio', undefined, { substituir: true }); const soRk = !pode('gestao'), semRS = soRk && (S.geral || {}).RANKING_TROCADOR === 'SEMRS', abas = soRk ? GES_ABAS.filter(a => a[0] === 'ranking') : GES_ABAS, ranks = semRS ? GES_RANK.filter(r => r[0] !== 'valor') : GES_RANK;
@@ -1902,10 +1907,10 @@ async function telaGestao(arg = {}) {
     },
     ranking(j) {
       const O = ranks.find(x => x[0] === G.ord) || ranks[0], l = j.ranking.filter(r => ranks.some(x => r[x[0]] > 0) || r.abertas || r.veiculos).sort((a, b) => b[O[0]] - a[O[0]] || b.os - a.os), max = Math.max(1, ...l.map(r => r[O[0]]));
-      expo = ['Ranking dos trocadores', ['Posição', 'Trocador', 'Venda', 'Venda com O.S.', 'Venda fora do app', 'Peças', 'Peças com O.S.', 'O.S. fechadas', 'O.S. abertas', 'Trocas de óleo', 'Litros', 'Clientes cadastrados', 'Placas cadastradas', 'Captação', 'Clientes atendidos', 'Voltaram com ele', 'Pós-venda feito', 'Pós-venda total', 'Nota média', 'Excluídas'], l.map((r, i) => [i + 1, r.nome, semRS ? '' : r.valor, semRS ? '' : r.valorOS, semRS ? '' : r.valorFora, r.pecas, r.pecasOS, r.os, r.abertas, r.trocas, r.litros, r.clientes, r.veiculos, r.captacao, r.atendidos, r.voltaram, r.posFeito, r.pos, r.nota, r.excluidas])];
+      expo = ['Ranking dos trocadores', ['Posição', 'Trocador', 'Venda', 'Venda com O.S.', 'Venda fora do app', 'Quantidade', 'Quantidade com O.S.', 'O.S. fechadas', 'O.S. abertas', 'Trocas de óleo', 'Litros', 'Clientes cadastrados', 'Placas cadastradas', 'Captação', 'Clientes atendidos', 'Voltaram com ele', 'Pós-venda feito', 'Pós-venda total', 'Nota média', 'Excluídas'], l.map((r, i) => [i + 1, r.nome, semRS ? '' : r.valor, semRS ? '' : r.valorOS, semRS ? '' : r.valorFora, r.pecas, r.pecasOS, r.os, r.abertas, r.trocas, r.litros, r.clientes, r.veiculos, r.captacao, r.atendidos, r.voltaram, r.posFeito, r.pos, r.nota, r.excluidas])];
       return `<p class="rot">Ordenar por</p><div class="abas">${ranks.map(x => `<button data-ord="${x[0]}" class="${x[0] === O[0] ? 'ativo' : ''}">${x[1]}</button>`).join('')}</div>${l.length ? l.map((r, i) => `<div class="bloco ges-rk${j.eu && r.login === j.eu ? ' ges-eu' : ''}"><div class="ges-rk-topo"><span class="ges-pos">${['🥇', '🥈', '🥉'][i] || (i + 1) + 'º'}</span><b class="cresce">${esc(r.nome)}${j.eu && r.login === j.eu ? ' <span class="selo oleo">você</span>' : ''}</b><b class="num ges-val">${O[2](r)}</b></div><div class="ges-barra"><i style="width:${Math.round(r[O[0]] / max * 100)}%"></i></div>
-        <div class="ges-m">${[semRS ? null : ['Venda', brl(r.valor) + (r.valorFora ? ` <small>${brl(r.valorOS)} com O.S. + ${brl(r.valorFora)} fora do app</small>` : '')], ['Peças vendidas', fmtQtd(r.pecas) + (r.pecas > r.pecasOS ? ` <small>${fmtQtd(r.pecasOS)} com O.S. + ${fmtQtd(Math.round((r.pecas - r.pecasOS) * 1000) / 1000)} fora do app</small>` : '')], ['O.S. fechadas', r.os], ['Trocas de óleo', r.trocas], ['Cadastros', r.clientes + (r.veiculos ? ` <small>${r.veiculos} placa(s)</small>` : '')], ['Captação', r.captacao], ['Voltaram com ele', r.voltaram + (r.atendidos ? ` <small>de ${r.atendidos}</small>` : '')], ['Pós-venda', r.posFeito + ` <small>de ${r.pos}</small>`], ['Nota média', r.nota ? fmtQtd(r.nota) + ' ★' : '—']].filter(Boolean).map(([a, b]) => `<span><small>${a}</small><b>${b}</b></span>`).join('')}</div></div>`).join('') : '<p class="vazio">Sem movimento neste período.</p>'}
-        ${!j.base || !j.base.ligado ? '' : j.base.dias ? `<p class="suave peq"><b>Base:</b> relatório de comissão do B2Click enviado no Parciais (${j.base.dias} dia(s), último ${dataBR(j.base.ult)}), sem combustível. O que já tem O.S. não conta de novo: relatório 10 un. e 2 com O.S. = 10 no total.</p>` : '<p class="parecidos peq">Sem relatório de comissão neste período: o ranking mostra só as O.S. Envie o relatório de vendas por vendedor no Parciais.</p>'}
+        <div class="ges-m">${[semRS ? null : ['Venda', brl(r.valor) + (r.valorFora ? ` <small>${brl(r.valorOS)} com O.S. + ${brl(r.valorFora)} fora do app</small>` : '')], ['Quantidade vendida', fmtQtd(r.pecas) + (r.pecas > r.pecasOS ? ` <small>${fmtQtd(r.pecasOS)} com O.S. + ${fmtQtd(Math.round((r.pecas - r.pecasOS) * 1000) / 1000)} fora do app</small>` : '')], ['O.S. fechadas', r.os], ['Trocas de óleo', r.trocas], ['Cadastros', r.clientes + (r.veiculos ? ` <small>${r.veiculos} placa(s)</small>` : '')], ['Captação', r.captacao], ['Voltaram com ele', r.voltaram + (r.atendidos ? ` <small>de ${r.atendidos}</small>` : '')], ['Pós-venda', r.posFeito + ` <small>de ${r.pos}</small>`], ['Nota média', r.nota ? fmtQtd(r.nota) + ' ★' : '—']].filter(Boolean).map(([a, b]) => `<span><small>${a}</small><b>${b}</b></span>`).join('')}</div></div>`).join('') : '<p class="vazio">Sem movimento neste período.</p>'}
+        ${!j.base || !j.base.ligado ? '' : j.base.dias ? `<p class="suave peq"><b>Base:</b> relatório de comissão do B2Click enviado no Parciais (${j.base.dias} dia(s), último ${dataBR(j.base.ult)}), sem combustível (ARLA a granel conta só no valor). O que já tem O.S. não conta de novo: relatório 10 un. e 2 com O.S. = 10 no total.</p>` : '<p class="parecidos peq">Sem relatório de comissão neste período: o ranking mostra só as O.S. Envie o relatório de vendas por vendedor no Parciais.</p>'}
         <p class="suave peq"><b>Captação:</b> cliente cuja primeira O.S. foi com ele. <b>Voltaram com ele:</b> cliente que já tinha feito O.S. com ele e voltou no período. <b>Pós-venda:</b> conta para quem fez a O.S.</p>`;
     },
     clientes(j) {
