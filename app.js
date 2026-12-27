@@ -3,11 +3,11 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.19.0';
+const VERSAO_APP = '1.20.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
-  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', PRODUTOS_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
   BARRAS_QTD: 'SIM', CATALOGO_LOCAL: 'SIM', CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 const TIPOS_VEIC = ['Carro', 'SUV', 'Picape', 'Van/Utilitário', 'Caminhão', 'Carreta/Cavalo mecânico', 'Ônibus', 'Micro-ônibus', 'Moto', 'Máquina/Trator', 'Outro'];
@@ -951,6 +951,7 @@ function telaProdutos() {
   const F = S.filtroProd = S.filtroProd || { sit: '', grupo: '', cat: '', posto: S.posto };
   if (!S.postos.some(p => p.Codigo === F.posto)) F.posto = S.posto;
   let base = D.produtos;
+  const est = p => F.posto === S.posto && !p.Rede ? estOS(p) : num(p.Estoque);   // 1.19.1: relatório do Parciais menos as baixas
   V(`<div class="cab"><h1>Produtos e estoque</h1><div class="botoes">${pode('importar') ? '<button class="btn" id="pImp">Importar</button>' : ''}<button class="btn" id="pXls">Planilha</button><button class="btn" id="pPdf">PDF</button></div></div>
     <div class="botoes" style="flex-wrap:nowrap"><input type="search" id="pq" placeholder="Código de barras, código ou nome" autocomplete="off"><button class="btn" id="pScan" aria-label="Ler código de barras pela câmera">📷</button></div>
     <div class="campos filtros" style="margin:.6rem 0">
@@ -965,7 +966,7 @@ function telaProdutos() {
   const filtrados = () => {
     const q = $('#pq').value.trim(), toks = norm(q).split(' ').filter(Boolean);
     return base.filter(p => {
-      const e = num(p.Estoque);
+      const e = est(p);
       if (F.sit === 'com' && !(e > 0)) return false;
       if (F.sit === 'sem' && e !== 0) return false;
       if (F.sit === 'neg' && !(e < 0)) return false;
@@ -979,8 +980,8 @@ function telaProdutos() {
   };
   const mostrar = () => {
     const l = filtrados(), nomeP = (S.postos.find(p => p.Codigo === F.posto) || {}).Nome || F.posto;
-    $('#pRes').textContent = `${l.length} de ${base.length} produto(s) – ${nomeP}. Saldo e preço da última importação do B2Click${ajusta ? '; toque em Ajustar para corrigir um saldo' : ''}.`;
-    $('#pLista').innerHTML = l.length ? l.slice(0, 200).map((p, i) => `<li${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? ' class="sem-est"' : ''} style="display:flex;justify-content:space-between;gap:.8rem;padding:.6rem .2rem"><span style="min-width:0"><b>${esc(p.Nome)}</b><br><span class="suave peq">Cód. ${esc(p.Codigo)}${p.Barras ? ' – barras ' + esc(p.Barras) : ''}${p.Grupo ? ' – ' + esc(p.Grupo) : ''}${p.Categoria ? ' – ' + esc(p.Categoria) : ''}${p.Rede ? ' – cadastro da rede, sem estoque importado aqui' : ''}</span>${/filtro|filtrante/.test(norm(p.Nome + ' ' + (p.Grupo || ''))) ? `<br><button class="btn-link peq" data-veic="${esc(p.Codigo)}">🚗 Veículos em que serve</button>` : ''}${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? `<br>${num(p.Estoque) > 0 ? '<span class="peq">Zerado no relatório mais novo do Parciais. </span>' : ''}${btnPedir(p.Codigo, p.Nome, '')}` : ''}</span><span style="text-align:right;white-space:nowrap" class="num"><b>${brl(p.PrecoVenda)}</b>${num(p.PrecoPrazo) ? `<br><span class="peq">a prazo ${brl(p.PrecoPrazo)}</span>` : ''}${precoEm(p) ? '<br>' + precoEmHtml(p) : ''}${compra && p.PrecoCompra !== undefined ? `<br><span class="suave peq">compra ${brl(p.PrecoCompra)}</span>` : ''}<br>${p._comb ? '<span class="peq suave">granel – sem estoque no app</span>' : `<span class="peq ${num(p.Estoque) <= 0 ? 'erro-campo' : 'suave'}">estoque ${fmtQtd(p.Estoque)} ${esc(p.Unidade || '')}</span>`}${ajusta && !p.Rede && !p._comb ? `<br><button class="btn-link peq" data-aj="${i}">Ajustar</button>` : ''}</span></li>`).join('') + (l.length > 200 ? `<li class="vazio">Mostrando 200 de ${l.length}. Use a busca ou os filtros, ou baixe a planilha.</li>` : '')
+    $('#pRes').textContent = `${l.length} de ${base.length} produto(s) – ${nomeP}. ${F.posto === S.posto && S.saldos && S.saldos.fonte === 'Parciais' ? 'Saldo e preço do relatório do B2Click de ' + dataBR(S.saldos.em).slice(0, 5) + ' ' + S.saldos.em.slice(11, 16) + ' (enviado no Parciais), já com as baixas' : 'Saldo e preço da última importação do B2Click'}${ajusta ? '; toque em Ajustar para corrigir um saldo' : ''}.`;
+    $('#pLista').innerHTML = l.length ? l.slice(0, 200).map((p, i) => `<li${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? ' class="sem-est"' : ''} style="display:flex;justify-content:space-between;gap:.8rem;padding:.6rem .2rem"><span style="min-width:0"><b>${esc(p.Nome)}</b><br><span class="suave peq">Cód. ${esc(p.Codigo)}${p.Barras ? ' – barras ' + esc(p.Barras) : ''}${p.Grupo ? ' – ' + esc(p.Grupo) : ''}${p.Categoria ? ' – ' + esc(p.Categoria) : ''}${p.Rede ? ' – cadastro da rede, sem estoque importado aqui' : ''}</span>${/filtro|filtrante/.test(norm(p.Nome + ' ' + (p.Grupo || ''))) ? `<br><button class="btn-link peq" data-veic="${esc(p.Codigo)}">🚗 Veículos em que serve</button>` : ''}${!p._comb && F.posto === S.posto && saldoDe(p) <= 0 ? `<br>${num(p.Estoque) > 0 ? '<span class="peq">Zerado no relatório mais novo do Parciais. </span>' : ''}${btnPedir(p.Codigo, p.Nome, '')}` : ''}</span><span style="text-align:right;white-space:nowrap" class="num"><b>${brl(p.PrecoVenda)}</b>${num(p.PrecoPrazo) ? `<br><span class="peq">a prazo ${brl(p.PrecoPrazo)}</span>` : ''}${precoEm(p) ? '<br>' + precoEmHtml(p) : ''}${compra && p.PrecoCompra !== undefined ? `<br><span class="suave peq">compra ${brl(p.PrecoCompra)}</span>` : ''}<br>${p._comb ? '<span class="peq suave">granel – sem estoque no app</span>' : `<span class="peq ${est(p) <= 0 ? 'erro-campo' : 'suave'}">estoque ${fmtQtd(est(p))} ${esc(p.Unidade || '')}</span>`}${ajusta && !p.Rede && !p._comb ? `<br><button class="btn-link peq" data-aj="${i}">Ajustar</button>` : ''}</span></li>`).join('') + (l.length > 200 ? `<li class="vazio">Mostrando 200 de ${l.length}. Use a busca ou os filtros, ou baixe a planilha.</li>` : '')
       : `<li class="vazio">${base.length ? 'Nada encontrado com esses filtros.' : 'Nenhum produto importado para este posto ainda.'}</li>`;
     ligarPedir($('#pLista'), '');
     $$('#pLista [data-veic]').forEach(b => { b.onclick = () => ir('catalogo', { codigo: b.dataset.veic }); });
@@ -1003,7 +1004,7 @@ function telaProdutos() {
   $('#pXls').onclick = e => ocupado(e.currentTarget, async () => {
     await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
     const cs = colunas(), l = filtrados();
-    const ws = window.XLSX.utils.aoa_to_sheet([cs.map(c => c[0])].concat(l.map(p => cs.map(([, k]) => k === 'PrecoEm' ? precoEm(p) : /Preco|Estoque/.test(k) ? num(p[k]) : String(p[k] ?? '')))));
+    const ws = window.XLSX.utils.aoa_to_sheet([cs.map(c => c[0])].concat(l.map(p => cs.map(([, k]) => k === 'PrecoEm' ? precoEm(p) : k === 'Estoque' ? est(p) : /Preco/.test(k) ? num(p[k]) : String(p[k] ?? '')))));
     const wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, ws, 'Estoque');
     window.XLSX.writeFile(wb, nomeArquivo(titulo()).replace(/\.pdf$/, '.xlsx'));
   });
@@ -1011,7 +1012,7 @@ function telaProdutos() {
     const cs = colunas(), l = filtrados();
     const filtro = [F.sit && $('#fSit').selectedOptions[0].text, F.grupo && 'grupo ' + F.grupo, F.cat && 'categoria ' + F.cat].filter(Boolean).join(', ');
     const html = htmlDoc(`<table class="sem" style="border-bottom:3px solid #4A1B6D"><tr><td><h1>${esc(titulo())}</h1><span class="peq">${l.length} produto(s)${filtro ? ' – ' + esc(filtro) : ''}</span></td></tr></table>
-      <table><tr>${cs.map(c => `<th${/Preço|Estoque/.test(c[0]) ? ' class="r"' : ''}>${esc(c[0])}</th>`).join('')}</tr>${l.map(p => `<tr>${cs.map(([, k]) => k === 'PrecoEm' ? `<td>${precoEm(p)}</td>` : /Preco/.test(k) ? `<td class="r">${brl(p[k])}</td>` : k === 'Estoque' ? `<td class="r">${fmtQtd(p[k])}</td>` : `<td>${esc(p[k] ?? '')}</td>`).join('')}</tr>`).join('')}</table>`, 'A4', titulo());
+      <table><tr>${cs.map(c => `<th${/Preço|Estoque/.test(c[0]) ? ' class="r"' : ''}>${esc(c[0])}</th>`).join('')}</tr>${l.map(p => `<tr>${cs.map(([, k]) => k === 'PrecoEm' ? `<td>${precoEm(p)}</td>` : /Preco/.test(k) ? `<td class="r">${brl(p[k])}</td>` : k === 'Estoque' ? `<td class="r">${fmtQtd(est(p))}</td>` : `<td>${esc(p[k] ?? '')}</td>`).join('')}</tr>`).join('')}</table>`, 'A4', titulo());
     await menuImprimir(() => html, titulo());
   });
   recarregar().catch(e => toast(e.message, 'erro'));
@@ -1824,15 +1825,15 @@ function telaExtrato(arg = {}) {
 
 /* ============ LEMBRETES E PÓS-VENDA ============ */
 async function telaLembretes() {
-  let aba = S.abaLem || 'TROCA', lista = [], carregadoConcl = null;
+  let aba = S.abaLem || 'TROCA', lista = [], carregadoConcl = null, prontas = {};
   const nomes = { TROCA: 'troca', ANIVERSARIO: 'aniversário', POSVENDA: 'pós-venda' };
-  V(`<div class="cab"><h1>Lembretes e pós-venda</h1><button class="btn btn-peq" id="lGerar">Gerar agora</button></div>
+  V(`<div class="cab"><h1>Lembretes e pós-venda</h1><div class="botoes">${pode('gestao') ? '<button class="btn btn-peq" id="lMsgs">📝 Mensagens prontas</button>' : ''}<button class="btn btn-peq" id="lGerar">Gerar agora</button></div></div>
     <p class="suave peq">Gerados todo dia às 7h só para clientes que autorizaram mensagens. O e-mail sai sozinho; o WhatsApp abre com o texto pronto para você tocar em Enviar.</p>
     <div class="abas" id="lAbas"></div><div id="lLista"><p class="vazio">Carregando…</p></div>`);
   const cartao = l => `<li style="padding:.8rem 0" data-l="${esc(l.Id)}"><div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">${l.Placa ? placaHtml(l.Placa) : ''}<b>${esc(l.ClienteNome)}</b><span class="selo ${l.Tipo === 'TROCA' ? 'oleo' : ''}">${nomes[l.Tipo] || l.Tipo}</span>${l.Tipo === 'TROCA' ? `<span class="suave peq">prevista ${dataBR(l.DataRef)}</span>` : ''}</div>
-    <p class="peq" style="margin:.4rem 0">${esc(l.Mensagem)}</p>
+    <p class="peq" style="margin:.4rem 0;white-space:pre-wrap">${esc(l.Mensagem)}</p>
     <p class="suave peq" style="margin:0 0 .4rem">E-mail: ${esc(l.EmailStatus === 'ENVIADO' ? 'enviado' : l.EmailStatus === 'SEM_EMAIL' ? 'sem e-mail' : (l.EmailStatus || '–'))}. WhatsApp: ${l.WhatsStatus === 'ENVIADO' ? 'enviado' : l.WhatsStatus === 'SEM_NUMERO' ? 'sem número' : 'pendente'}.${l.Status === 'CONCLUIDO' ? ` Resultado: ${esc(l.Resultado || 'concluído')}${l.Nota ? ', nota ' + esc(l.Nota) : ''}${l.Obs ? ' – ' + esc(l.Obs) : ''}.` : ''}</p>
-    <div class="botoes">${l.WhatsApp && l.Status !== 'CONCLUIDO' ? '<button class="btn btn-peq btn-oleo" data-w>WhatsApp</button>' : ''}${l.WhatsApp ? `<a class="btn btn-peq" href="tel:${dig(l.WhatsApp)}">Ligar</a>` : ''}${l.Status !== 'CONCLUIDO' ? '<button class="btn btn-peq" data-c>Concluir</button>' : ''}${D.cli[l.ClienteId] ? '<button class="btn btn-peq" data-cl>Cliente</button>' : ''}</div></li>`;
+    <div class="botoes">${l.WhatsApp && l.Status !== 'CONCLUIDO' ? '<button class="btn btn-peq btn-oleo" data-w>WhatsApp</button>' : ''}${l.Status !== 'CONCLUIDO' ? '<button class="btn btn-peq" data-ed>✏️ Editar mensagem</button>' : ''}${l.WhatsApp ? `<a class="btn btn-peq" href="tel:${dig(l.WhatsApp)}">Ligar</a>` : ''}${l.Status !== 'CONCLUIDO' ? '<button class="btn btn-peq" data-c>Concluir</button>' : ''}${D.cli[l.ClienteId] ? '<button class="btn btn-peq" data-cl>Cliente</button>' : ''}</div></li>`;
   const desenhar = () => {
     const conc = aba === 'CONCLUIDO';
     $('#lAbas').innerHTML = [['TROCA', 'Trocas'], ['ANIVERSARIO', 'Aniversários'], ['POSVENDA', 'Pós-venda'], ['CONCLUIDO', 'Concluídos']].map(([k, n]) => `<button data-a="${k}" class="${k === aba ? 'ativo' : ''}">${n}${k !== 'CONCLUIDO' ? ` (${lista.filter(l => l.Tipo === k).length})` : ''}</button>`).join('');
@@ -1846,6 +1847,7 @@ async function telaLembretes() {
     $('#lLista').innerHTML = l.length ? `<div class="bloco"><ul class="lista">${l.map(cartao).join('')}</ul></div>` : '<p class="vazio">Nada pendente aqui.</p>';
     $$('#lLista [data-l]').forEach(li => {
       const x = l.find(y => y.Id === li.dataset.l);
+      const ed = $('[data-ed]', li); if (ed) ed.onclick = () => editarMsg(x);
       const w = $('[data-w]', li);
       if (w) w.onclick = () => {
         window.open(waLink(x.WhatsApp, x.Mensagem), '_blank', 'noopener');
@@ -1859,6 +1861,49 @@ async function telaLembretes() {
       if (c) c.onclick = () => concluir(x);
     });
   };
+  /* 1.20.0: mensagem editável por cliente e mensagens prontas do posto */
+  const dadosDe = x => { const c = D.cli[x.ClienteId] || {}, v = D.vei[x.VeiculoId], m = v && D.mod[v.ModeloId], km = v && num(v.ProximaKm); return { nome: primeiroNome(c.Nome || c.Fantasia || x.ClienteNome), placa: x.Placa ? fmtPlaca(x.Placa) : '', modelo: m ? `${m.Marca} ${m.Modelo}`.trim() : 'veículo', data: dataBR(x.DataRef), km: km ? km.toLocaleString('pt-BR') : '', km_txt: x.Tipo === 'TROCA' && km ? ` ou aos ${km.toLocaleString('pt-BR')} km, o que vier primeiro` : '', posto: nomePosto(), os: String(x.OSId || '').split('-').pop(), total: '' }; };
+  const monta = (tpl, x) => preencher(tpl, dadosDe(x)).replace(/[ \t]{2,}/g, ' ').trim();
+  const CAMPOS = { TROCA: [['nome', 'Nome'], ['placa', 'Placa'], ['modelo', 'Modelo'], ['data', 'Data prevista'], ['km_txt', 'KM previsto'], ['posto', 'Posto']], ANIVERSARIO: [['nome', 'Nome'], ['posto', 'Posto']], POSVENDA: [['nome', 'Nome'], ['placa', 'Placa'], ['modelo', 'Modelo'], ['data', 'Data da troca'], ['os', 'Nº da O.S.'], ['posto', 'Posto']] };
+  const editarMsg = x => {
+    const ps = prontas[x.Tipo] || [];
+    const m = abrirModal('Editar mensagem', `<p><b>${esc(x.ClienteNome)}</b>${x.Placa ? ' · ' + esc(fmtPlaca(x.Placa)) : ''}</p>${ps.length ? `<p class="rot">Usar uma mensagem pronta</p><div class="botoes" id="mPr">${ps.map((y, i) => `<button class="btn btn-peq" data-i="${i}">${esc(y.nome)}</button>`).join('')}</div>` : ''}
+      <div class="campo" style="margin-top:.8rem"><label for="mTxt">Mensagem para este cliente</label><textarea id="mTxt" rows="7" maxlength="1500">${esc(x.Mensagem)}</textarea></div>${x.EmailStatus === 'ENVIADO' ? '<p class="suave peq">O e-mail já saiu com o texto antigo. A mudança vale para o WhatsApp.</p>' : ''}
+      <div class="botoes" style="margin-top:.8rem">${x.WhatsApp ? '<button class="btn btn-oleo" id="mEnv">Salvar e abrir WhatsApp</button>' : ''}<button class="btn" id="mSal">Salvar</button></div>`);
+    const T = $('#mTxt', m.el);
+    $$('#mPr [data-i]', m.el).forEach(b => { b.onclick = () => { T.value = monta(ps[+b.dataset.i].texto, x); T.focus(); }; });
+    const grava = async env => { const t = T.value.trim(); if (!t) throw new Error('Escreva a mensagem.'); const j = await api('atualizarLembrete', { id: x.Id, Mensagem: t, ...(env ? { WhatsStatus: 'ENVIADO' } : {}) }); if (j.erro) throw new Error(j.erro); x.Mensagem = t; if (env) x.WhatsStatus = 'ENVIADO'; m.fechar(); desenhar(); if (!env) toast('Mensagem salva.'); };
+    $('#mSal', m.el).onclick = e => ocupado(e.currentTarget, () => grava(false));
+    if ($('#mEnv', m.el)) $('#mEnv', m.el).onclick = e => { const t = T.value.trim(); if (t) window.open(waLink(x.WhatsApp, t), '_blank', 'noopener'); return ocupado(e.currentTarget, () => grava(true)); };   // abre antes de esperar o servidor: depois o celular bloqueia a janela
+  };
+  const mensagensProntas = tp => {
+    let l = (prontas[tp] || []).map(y => ({ ...y }));
+    const m = abrirModal('Mensagens prontas', '<div id="mpC"></div>');
+    const ler = () => { $$('[data-mp]', m.el).forEach(d => { const y = l[+d.dataset.mp]; y.nome = $('[data-n]', d).value; y.texto = $('[data-t]', d).value; }); };
+    const ex = () => lista.find(y => y.Tipo === tp) || { ClienteNome: 'Maria Exemplo', Placa: tp === 'ANIVERSARIO' ? '' : 'ABC1D23', DataRef: new Date().toISOString().slice(0, 10), OSId: 'X-123', Tipo: tp };
+    const pinta = () => {
+      $('#mpC', m.el).innerHTML = `<div class="abas" style="margin-bottom:.6rem">${[['POSVENDA', 'Pós-venda'], ['TROCA', 'Trocas'], ['ANIVERSARIO', 'Aniversários']].map(([k, n]) => `<button data-tp="${k}" class="${k === tp ? 'ativo' : ''}">${n}</button>`).join('')}</div>
+        <p class="suave peq">A marcada como <b>padrão</b> é a que o app usa para todos. As outras ficam prontas para escolher na hora. Os campos entre { } são trocados pelos dados do cliente.</p>
+        ${l.map((y, i) => `<div class="bloco" data-mp="${i}" style="margin:.6rem 0${y.padrao ? ';border:2px solid var(--oleo)' : ''}"><div class="campo"><label>Nome</label><input type="text" data-n maxlength="60" value="${esc(y.nome)}"></div><div class="campo" style="margin-top:.5rem"><label>Texto</label><textarea data-t rows="5" maxlength="1500">${esc(y.texto)}</textarea></div>
+          <div class="botoes" style="margin:.4rem 0">${CAMPOS[tp].map(([k, n]) => `<button class="btn btn-peq" data-v="${k}">+ ${n}</button>`).join('')}</div><p class="peq suave" style="white-space:pre-wrap"><b>Como fica:</b> <span data-ex></span></p>
+          <div class="botoes"><button class="btn btn-peq ${y.padrao ? 'btn-oleo' : ''}" data-pd>${y.padrao ? '✓ Padrão' : 'Usar como padrão'}</button>${l.length > 1 && !y.padrao ? '<button class="btn-link peq" data-del>Excluir</button>' : ''}</div></div>`).join('')}
+        <button class="btn" id="mpNova">+ Nova mensagem</button>
+        ${lista.some(y => y.Tipo === tp && y.WhatsStatus !== 'ENVIADO') ? `<label class="check" style="margin-top:.8rem"><input type="checkbox" id="mpAp"><span>Trocar também nas ${lista.filter(y => y.Tipo === tp && y.WhatsStatus !== 'ENVIADO').length} pendentes que ainda não foram enviadas (apaga o que foi editado nelas)</span></label>` : ''}
+        <div class="botoes" style="margin-top:1rem"><button class="btn btn-oleo" id="mpOk">Salvar</button></div>`;
+      const E = ex();
+      $$('[data-tp]', m.el).forEach(b => { b.onclick = () => { ler(); if (JSON.stringify(l) !== JSON.stringify(prontas[tp] || []) && !confirm('Trocar de aba sem salvar o que mudou?')) return; tp = b.dataset.tp; l = (prontas[tp] || []).map(y => ({ ...y })); pinta(); }; });
+      $$('[data-mp]', m.el).forEach(d => { const i = +d.dataset.mp, T = $('[data-t]', d), pre = () => { $('[data-ex]', d).textContent = monta(T.value, E); }; pre(); T.oninput = pre;
+        $$('[data-v]', d).forEach(b => { b.onclick = () => { const a = T.selectionStart, z = T.selectionEnd, v = '{' + b.dataset.v + '}'; T.value = T.value.slice(0, a) + v + T.value.slice(z); T.focus(); T.selectionStart = T.selectionEnd = a + v.length; pre(); }; });
+        $('[data-pd]', d).onclick = () => { ler(); l.forEach((y, k) => { y.padrao = k === i; }); pinta(); }; if ($('[data-del]', d)) $('[data-del]', d).onclick = () => { ler(); l.splice(i, 1); pinta(); }; });
+      $('#mpNova', m.el).onclick = () => { ler(); l.push({ nome: 'Nova mensagem', texto: 'Olá, {nome}! Aqui é do {posto}. ', padrao: !l.length }); pinta(); const u = $$('[data-mp]', m.el).pop(); u.scrollIntoView({ block: 'center' }); $('[data-t]', u).focus(); };
+      $('#mpOk', m.el).onclick = e => ocupado(e.currentTarget, async () => { ler(); if (l.some(y => !y.nome.trim() || !y.texto.trim())) throw new Error('Preencha o nome e o texto de todas.');
+        const des = l.map(y => (y.texto.match(/\{(\w+)\}/g) || []).find(k => !CAMPOS[tp].some(c => '{' + c[0] + '}' === k))).find(Boolean); if (des) throw new Error(`O campo ${des} não existe nesta mensagem. Use os botões "+".`);
+        const pd = l.find(y => y.padrao), ap = $('#mpAp', m.el) && $('#mpAp', m.el).checked ? lista.filter(y => y.Tipo === tp && y.WhatsStatus !== 'ENVIADO').map(y => ({ id: y.Id, msg: monta(pd.texto, y) })) : [];
+        const j = await api('salvarMensagens', { tipo: tp, lista: l, aplicar: ap }); if (j.erro) throw new Error(j.erro); prontas = j.mensagens; ap.forEach(a => { const y = lista.find(z => z.Id === a.id); if (y) y.Mensagem = a.msg; }); m.fechar(); toast('Mensagens salvas.' + (j.aplicadas ? ` ${j.aplicadas} pendente(s) atualizada(s).` : '')); desenhar(); });
+    };
+    pinta();
+  };
+  if ($('#lMsgs')) $('#lMsgs').onclick = () => mensagensProntas(['TROCA', 'ANIVERSARIO'].includes(aba) ? aba : 'POSVENDA');
   const concluir = x => {
     const ops = x.Tipo === 'TROCA' ? ['Agendou', 'Vai passar no posto', 'Já trocou em outro lugar', 'Não quer agora', 'Não atendeu'] : x.Tipo === 'POSVENDA' ? ['Satisfeito', 'Insatisfeito – tratar', 'Não respondeu'] : ['Mensagem enviada', 'Não enviada'];
     const m = abrirModal('Concluir lembrete', `<p><b>${esc(x.ClienteNome)}</b></p><div class="campo"><label for="cRes">Resultado</label><select id="cRes">${ops.map(o => `<option>${o}</option>`).join('')}</select></div>
@@ -1874,7 +1919,7 @@ async function telaLembretes() {
       m.fechar(); toast('Lembrete concluído.'); desenhar();
     });
   };
-  const carregar = async () => { const j = await api('lembretes', { status: 'PENDENTE' }); if (j.erro) throw new Error(j.erro); lista = j.lista; if ($('#lLista')) desenhar(); };
+  const carregar = async () => { const j = await api('lembretes', { status: 'PENDENTE' }); if (j.erro) throw new Error(j.erro); lista = j.lista; prontas = j.mensagens || {}; if ($('#lLista')) desenhar(); };
   $('#lGerar').onclick = e => ocupado(e.currentTarget, async () => { const j = await api('gerarLembretes', {}); if (j.erro) throw new Error(j.erro); toast(j.novos ? `${j.novos} lembrete(s) novo(s).` : 'Nenhum lembrete novo hoje.'); await carregar(); });
   await carregar();
 }
@@ -2179,7 +2224,7 @@ async function telaConfig() {
         <div class="campo"><label>Liberar frentistas em treinamento</label><select data-g="TREINO_LIGADO"><option value="SIM">Ligado</option><option value="NAO"${W.geral.TREINO_LIGADO === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo largo"><label>Códigos dos frentistas (separe por vírgula)</label><input type="text" data-g="TREINO_CODIGOS" value="${esc(W.geral.TREINO_CODIGOS || '')}"><span class="suave peq">Entram aqui como trocador de óleo. No Parciais continuam frentistas, com a mesma meta. Tire o código quando acabar o treinamento.</span></div>
         <div class="campo largo"><h3 style="margin:.6rem 0 0">Compras por necessidade</h3></div>
-        ${[['PROCURA_LIGADA', 'Botão Solicitar compra e contagem da procura'], ['PROCURA_AUTO', 'Mais procurados entram sozinhos na Sugestão de compra'], ['ESTOQUE_PARCIAIS', 'Usar o saldo do Parciais quando for mais novo'], ['BAIXA_PARCIAIS', 'Baixar a venda da O.S. no estoque do Parciais']].map(([k, r]) => `<div class="campo"><label>${r}</label><select data-g="${k}"><option value="SIM">Ligado</option><option value="NAO"${W.geral[k] === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>`).join('')}
+        ${[['PROCURA_LIGADA', 'Botão Solicitar compra e contagem da procura'], ['PROCURA_AUTO', 'Mais procurados entram sozinhos na Sugestão de compra'], ['ESTOQUE_PARCIAIS', 'Usar o saldo do Parciais quando for mais novo'], ['PRODUTOS_PARCIAIS', 'Atualizar nome, preço e produtos novos pelo relatório do Parciais'], ['BAIXA_PARCIAIS', 'Baixar a venda da O.S. no estoque do Parciais']].map(([k, r]) => `<div class="campo"><label>${r}</label><select data-g="${k}"><option value="SIM">Ligado</option><option value="NAO"${W.geral[k] === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>`).join('')}
         <div class="campo"><label>Entra na sugestão a partir de quantas consultas</label><input type="text" inputmode="numeric" data-g="PROCURA_MIN_CONSULTAS" value="${esc(W.geral.PROCURA_MIN_CONSULTAS || '3')}"><span class="suave peq">Um pedido já entra na hora.</span></div>
         <div class="campo"><label>Contar a procura dos últimos (dias)</label><input type="text" inputmode="numeric" data-g="PROCURA_DIAS" value="${esc(W.geral.PROCURA_DIAS || '30')}"></div>
         <div class="campo"><span class="rot">Chave do agente impressor</span><div class="botoes" style="align-items:center"><code>${esc(W.verChave ? ch : (ch ? ch.slice(0, 4) + '••••••••' : '(sem chave)'))}</code><button class="btn btn-peq" id="gVer">${W.verChave ? 'Esconder' : 'Mostrar'}</button><button class="btn btn-peq" id="gNova">Gerar nova</button></div></div></div>
@@ -2309,7 +2354,9 @@ let saldosIndo = null;
 function saldosAtual() {
   if (!(S.saldos && S.saldos.posto === S.posto)) { const g = ls('to_saldos_' + S.posto); if (g) S.saldos = g; }
   if (S.saldos && S.saldos.posto === S.posto && Date.now() - S.saldos.lido < 180000) return Promise.resolve(false);
-  return saldosIndo = saldosIndo || api('saldosPosto').then(j => { if (j.erro) throw new Error(j.erro); guardarSaldos(j); return true; }).finally(() => { saldosIndo = null; });
+  return saldosIndo = saldosIndo || api('saldosPosto').then(j => { if (j.erro) throw new Error(j.erro); guardarSaldos(j);
+    if (j.fonte === 'Parciais' && (j.produtosNovos || S.prodEm !== j.em && !D.produtos.some(p => !p._comb && p.AtualizadoEm >= j.em))) { S.prodEm = j.em; sincronizar(true, true).then(() => { if (S.tela === 'produtos') render('produtos'); }).catch(() => {}); }   // 1.19.1: chegou relatório novo no Parciais
+    return true; }).finally(() => { saldosIndo = null; });
 }
 /* 1.18.0: CATÁLOGO NO APARELHO. O catálogo inteiro fica guardado no navegador (IndexedDB) e a busca sai na hora, até sem internet.
    Baixa por trás na 1ª vez e só de novo quando um catálogo muda. Desliga em Configurações › Catálogo (volta a procurar no servidor). */
