@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.16.0';
+const VERSAO = '1.17.0';   // 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -33,8 +33,8 @@ const ABAS = {
 const PERFIS = {
   TROCADOR:   ['ver','cadastro','os_editar','imprimir'],
   CAIXA:      ['ver','cadastro','os_editar','os_fechar','os_excluir','enviar','lembretes','extrato','imprimir','unificar','cupom'],
-  IMPORTACAO: ['ver','ver_compra','importar','ajustar_estoque','cupom','cadastro','os_editar','os_fechar','imprimir','catalogo'],
-  GERENTE:    ['ver','ver_compra','cadastro','os_editar','os_fechar','os_excluir','enviar','lembretes','extrato','imprimir','unificar','dashboard','ajustar_estoque','editar_preco','cupom','catalogo'],
+  IMPORTACAO: ['ver','ver_compra','importar','ajustar_estoque','cupom','cadastro','os_editar','os_fechar','imprimir','catalogo','gestao'],
+  GERENTE:    ['ver','ver_compra','cadastro','os_editar','os_fechar','os_excluir','enviar','lembretes','extrato','imprimir','unificar','dashboard','ajustar_estoque','editar_preco','cupom','catalogo','gestao'],
   ADMIN:      ['*']
 };
 
@@ -43,8 +43,8 @@ const GERAL = {
   COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0', DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg',
   DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM', IMPORT_MAPA: '',
   TREINO_LIGADO: 'SIM', TREINO_CODIGOS: '',
-  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM',
-  CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
+  BARRAS_QTD: 'SIM', CATALOGO_LOCAL: 'SIM', CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 function geral_() { const g = {}; Object.keys(GERAL).forEach(function (k) { g[k] = cfg_(k, GERAL[k]); }); return g; }
 function geralPub_() { const g = geral_(); delete g.EMAIL_ADMIN; delete g.TREINO_CODIGOS; return g; }
@@ -62,12 +62,17 @@ function doGet() {
 }
 function doPost(e) {
   let res;
+  const t0 = Date.now();
   try {
     const p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    memoNovo_(); MED_ = p.medir ? [] : null; MED_T0_ = t0;
+    if (p.fresco) MEMO_.semCache = true;   // botão Atualizar: lê direto da planilha
     res = rotear_(p);
   } catch (err) {
     res = { erro: String((err && err.message) || err) };
   }
+  fecharGravacao_();
+  if (MED_ && res && typeof res === 'object') res._ms = MED_.join(' ') + ' fim:' + (Date.now() - t0);
   return json_(res);
 }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -92,11 +97,11 @@ function rotear_(p) {
     salvarCliente: [salvarCliente_, 'cadastro'], unificarClientes: [unificarClientes_, 'unificar'],
     salvarVeiculo: [salvarVeiculo_, 'cadastro'],
     salvarModelo: [salvarModelo_, 'cadastro'], unificarModelos: [unificarModelos_, 'unificar'],
-    salvarOS: [salvarOS_, 'os_editar'], listarOS: [listarOS_, 'ver'], obterOS: [obterOS_, 'ver'], excluirOS: [excluirOS_, 'os_excluir'], restaurarOS: [restaurarOS_, 'os_excluir'], anexarCupom: [anexarCupom_, 'cupom'], catalogos: [catalogos_, 'ver'], buscarAplicacoes: [buscarAplicacoesPosto_, 'ver'], enviarCatalogo: [enviarCatalogo_, 'catalogo'], excluirCatalogo: [excluirCatalogo_, 'catalogo'], acharOSCupom: [acharOSCupom_, 'cupom'], marcarLancada: [marcarLancada_, 'os_fechar'],
+    salvarOS: [salvarOS_, 'os_editar'], listarOS: [listarOS_, 'ver'], obterOS: [obterOS_, 'ver'], excluirOS: [excluirOS_, 'os_excluir'], restaurarOS: [restaurarOS_, 'os_excluir'], anexarCupom: [anexarCupom_, 'cupom'], catalogos: [catalogos_, 'ver'], buscarAplicacoes: [buscarAplicacoesPosto_, 'ver'], catalogoBase: [catalogoBase_, 'ver'], enviarCatalogo: [enviarCatalogo_, 'catalogo'], excluirCatalogo: [excluirCatalogo_, 'catalogo'], acharOSCupom: [acharOSCupom_, 'cupom'], marcarLancada: [marcarLancada_, 'os_fechar'],
     enviarEmail: [enviarEmail_, 'enviar'],
     extrato: [extrato_, 'extrato'],
     lembretes: [lembretes_, 'lembretes'], atualizarLembrete: [atualizarLembrete_, 'lembretes'], gerarLembretes: [gerarLembretesAgora_, 'lembretes'],
-    dashboard: [dashboard_, 'dashboard'],
+    dashboard: [dashboard_, 'dashboard'], gestaoTroca: [gestaoTroca_, 'ver'],
     importarProdutos: [importarProdutos_, 'importar'], salvarMapaImport: [salvarMapaImport_, 'importar'], ajustarEstoque: [ajustarEstoque_, 'ajustar_estoque'], editarPreco: [editarPreco_, 'editar_preco'], salvarCombustiveis: [salvarCombustiveis_, 'editar_preco'], produtosPosto: [produtosPosto_, 'ver'],
     estoqueLotes: [estoqueLotes_, 'ver_compra'], estoqueHistorico: [estoqueHistorico_, 'ver_compra'], estoqueMov: [estoqueMov_, 'ver_compra'],
     imprimir: [imprimir_, 'imprimir'], statusImpressao: [statusImpressao_, 'imprimir'], gerarPdf: [gerarPdf_, 'imprimir'],
@@ -124,8 +129,12 @@ function aba_(nome) {
     sh.setFrozenRows(1);
   } else if (ABAS[nome] && !ABA_OK_[nome]) {
     // versão nova com colunas novas: acrescenta no fim sem precisar rodar configurarPlanilha
-    const h = cab_(sh);
-    ABAS[nome].forEach(function (c) { if (h.indexOf(c) < 0) { sh.getRange(1, sh.getLastColumn() + 1).setValue(c).setFontWeight('bold'); h.push(c); } });
+    const cc = CacheService.getScriptCache(), ck = 'hdr_' + VERSAO + '_' + nome;
+    if (!cc.get(ck)) {
+      const h = cab_(sh);
+      ABAS[nome].forEach(function (c) { if (h.indexOf(c) < 0) { sh.getRange(1, sh.getLastColumn() + 1).setValue(c).setFontWeight('bold'); h.push(c); suja_(nome); } });
+      try { cc.put(ck, '1', 21600); } catch (e) { }
+    }
   }
   ABA_OK_[nome] = true;
   return sh;
@@ -144,21 +153,71 @@ function cel_(v) {
   const s = String(v);
   return s.charAt(0) === '=' ? "'" + s : s;
 }
+/* 1.17.0 – DESEMPENHO. Cada aba é lida UMA vez por pedido (MEMO_) e as mais usadas ficam no CacheService por 10 min, com versão:
+   toda gravação troca a versão e a cópia deixa de valer. Dentro da trava (travar_) os dados vêm sempre da planilha.
+   Mexeu à mão na planilha? Aparece em até 10 min, ou na hora pelo botão Atualizar do app. */
+const ABAS_VCACHE = ['Config', 'Postos', 'Usuarios', 'Clientes', 'Veiculos', 'Modelos', 'Produtos', 'OS', 'Catalogos'];
+const ABAS_FIXAS = { Config: 'Chave', Postos: 'Codigo', Usuarios: 'Login' };   // mudam pouco: na trava também valem do cache (gravar_ confere a linha)
+let MEMO_ = { v: {}, sujas: {}, trava: false, semCache: false, cfg: null }, MED_ = null, MED_T0_ = 0;
+function memoNovo_() { MEMO_ = { v: {}, sujas: {}, trava: false, semCache: false, cfg: null }; }
+function med_(n) { if (MED_) MED_.push(n + ':' + (Date.now() - MED_T0_)); }
+function novaVersao_(nomes) {
+  try { const o = {}; nomes.forEach(function (n) { if (ABAS_VCACHE.indexOf(n) >= 0) o['tabv_' + n] = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }); if (Object.keys(o).length) CacheService.getScriptCache().putAll(o, 21600); } catch (e) { }
+}
+/** Chamar depois de qualquer gravação na aba. Fora da trava, já confirma na planilha; dentro dela, a confirmação é ao soltar. */
+function suja_(nome) {
+  delete MEMO_.v[nome]; if (nome === 'Config') MEMO_.cfg = null;
+  if (ABAS_VCACHE.indexOf(nome) < 0) return;
+  MEMO_.sujas[nome] = 1; novaVersao_([nome]);
+}
+function fecharGravacao_() {
+  const l = Object.keys(MEMO_.sujas); if (!l.length) return;
+  try { SpreadsheetApp.flush(); } catch (e) { }
+  novaVersao_(l); MEMO_.sujas = {};
+}
+function cacheLer_(cc, k) {
+  const m = cc.get(k); if (!m || m.charAt(0) !== '#') return m;
+  const n = +m.slice(1), ks = []; for (let i = 0; i < n; i++) ks.push(k + '_' + i);
+  const o = cc.getAll(ks); let t = ''; for (let i = 0; i < n; i++) { if (o[ks[i]] == null) return null; t += o[ks[i]]; }
+  return t;
+}
+function cacheGravar_(cc, k, txt, seg) {
+  if (txt.length > 900000) return;
+  if (txt.length < 60000) { cc.put(k, txt, seg); return; }
+  const ps = {}; let n = 0; for (let i = 0; i < txt.length; i += 60000) ps[k + '_' + (n++)] = txt.slice(i, i + 60000);
+  cc.putAll(ps, seg); cc.put(k, '#' + n, seg);
+}
+function lerAba_(nome) {
+  if (MEMO_.v[nome]) return MEMO_.v[nome];
+  const cc = CacheService.getScriptCache(), guarda = ABAS_VCACHE.indexOf(nome) >= 0 && !MEMO_.sujas[nome];
+  let ver = '';
+  if (guarda) {
+    try {
+      ver = cc.get('tabv_' + nome); if (!ver) { novaVersao_([nome]); ver = cc.get('tabv_' + nome) || ''; }
+      if (ver && !MEMO_.semCache && (!MEMO_.trava || ABAS_FIXAS[nome])) { const o = JSON.parse(cacheLer_(cc, 'tab_' + nome) || 'null'); if (o && o.ver === ver) return (MEMO_.v[nome] = o); }
+    } catch (e) { }
+  }
+  const sh = aba_(nome), all = sh.getDataRange().getValues();
+  const o = { ver: ver, cab: all[0].map(String), v: all.slice(1).map(function (r) { return r.map(txt_); }) };
+  med_('L.' + nome + '(' + o.v.length + ')');
+  if (guarda && ver) { try { cacheGravar_(cc, 'tab_' + nome, JSON.stringify(o), 600); } catch (e) { } }
+  return (MEMO_.v[nome] = o);
+}
 function ler_(nome) {
-  const sh = aba_(nome);
-  const n = sh.getLastRow();
-  if (n < 2) return [];
-  const h = cab_(sh);
-  const v = sh.getRange(2, 1, n - 1, h.length).getValues();
-  return v.map(function (r, i) { const o = { _linha: i + 2 }; h.forEach(function (c, j) { o[c] = txt_(r[j]); }); return o; });
+  const a = lerAba_(nome), h = a.cab;
+  return a.v.map(function (r, i) { const o = { _linha: i + 2 }; for (let j = 0; j < h.length; j++) o[h[j]] = r[j]; return o; });
 }
 function gravar_(nome, obj) {
   const sh = aba_(nome);
   const h = cab_(sh);
   const row = h.map(function (c) { return cel_(obj[c]); });
-  const lin = obj._linha || sh.getLastRow() + 1;
+  let lin = obj._linha || sh.getLastRow() + 1;
+  if (obj._linha && ABAS_FIXAS[nome]) {   // linha veio do cache: confere se ainda é a mesma
+    const c = h.indexOf(ABAS_FIXAS[nome]) + 1, k = String(obj[ABAS_FIXAS[nome]]);
+    if (txt_(sh.getRange(lin, c).getValue()) !== k) { const ks = sh.getRange(1, c, sh.getLastRow(), 1).getValues().map(function (r) { return txt_(r[0]); }), i = ks.indexOf(k, 1); lin = i > 0 ? i + 1 : sh.getLastRow() + 1; }
+  }
   sh.getRange(lin, 1, 1, h.length).setNumberFormat('@').setValues([row]);
-  obj._linha = lin;
+  obj._linha = lin; suja_(nome);
   return obj;
 }
 function acrescentar_(nome, objs) {
@@ -168,7 +227,7 @@ function acrescentar_(nome, objs) {
   const lin = sh.getLastRow() + 1, falta = lin + objs.length - 1 - sh.getMaxRows();
   if (falta > 0) sh.insertRowsAfter(sh.getMaxRows(), falta + 200);   // 1.16.0: aba nova nasce com 1000 linhas
   const rows = objs.map(function (o) { return h.map(function (c) { return cel_(o[c]); }); });
-  sh.getRange(lin, 1, rows.length, h.length).setNumberFormat('@').setValues(rows);
+  sh.getRange(lin, 1, rows.length, h.length).setNumberFormat('@').setValues(rows); suja_(nome);
 }
 function trocarRef_(aba, campo, de, para) {
   const sh = aba_(aba);
@@ -181,7 +240,7 @@ function trocarRef_(aba, campo, de, para) {
   const v = rg.getValues();
   let k = 0;
   v.forEach(function (r) { if (String(r[0]) === de) { r[0] = para; k++; } });
-  if (k) rg.setNumberFormat('@').setValues(v);
+  if (k) { rg.setNumberFormat('@').setValues(v); suja_(aba); }
   return k;
 }
 function limpa_(o) { const r = Object.assign({}, o); delete r._linha; return r; }
@@ -218,7 +277,11 @@ function primeiroEmail_(s) { return String(s || '').split(/[;,\s]+/).filter(func
 function escHtml_(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function preencher_(tpl, d) { return String(tpl || '').replace(/\{(\w+)\}/g, function (m, k) { return d[k] !== undefined ? d[k] : m; }); }
 function log_(u, a, d) { try { acrescentar_('Log', [{ Data: agora_(), Usuario: u, Acao: a, Detalhe: String(d || '').slice(0, 500) }]); } catch (e) {} }
-function travar_(ms) { const l = LockService.getScriptLock(); l.waitLock(ms || 25000); return l; }
+function travar_(ms) {
+  const l = LockService.getScriptLock(); l.waitLock(ms || 25000);
+  MEMO_.trava = true; Object.keys(MEMO_.v).forEach(function (n) { if (!ABAS_FIXAS[n]) delete MEMO_.v[n]; });   // o que foi lido antes da trava não vale para gravar
+  return { releaseLock: function () { fecharGravacao_(); MEMO_.trava = false; l.releaseLock(); } };
+}
 
 function docValido_(d) { d = soDig_(d); if (d.length === 11) return cpfOk_(d); if (d.length === 14) return cnpjOk_(d); return false; }
 function cpfOk_(c) {
@@ -242,7 +305,7 @@ function cnpjOk_(c) {
   return calc(12) === +c[12] && calc(13) === +c[13];
 }
 
-function cfg_(k, pad) { const r = ler_('Config').filter(function (x) { return x.Chave === k; })[0]; return r && r.Valor !== '' ? r.Valor : pad; }
+function cfg_(k, pad) { if (!MEMO_.cfg) { const m = {}; ler_('Config').forEach(function (x) { if (!(x.Chave in m)) m[x.Chave] = x.Valor; }); MEMO_.cfg = m; } const v = MEMO_.cfg[k]; return v !== undefined && v !== '' ? v : pad; }
 function setCfg_(k, v, desc) {
   const r = ler_('Config').filter(function (x) { return x.Chave === k; })[0] || { Chave: k, Descricao: desc || '' };
   r.Valor = v;
@@ -383,14 +446,12 @@ function sync_(p, u) {
   if (!postoOk_(u, p.posto)) return { erro: 'Posto não liberado para este login.' };
   const verCompra = pode_(u, 'ver_compra');
   const at = function (x) { return x.Status === 'ATIVO'; };
-  return {
-    ok: true,
-    clientes: ler_('Clientes').filter(at).map(limpa_),
-    veiculos: ler_('Veiculos').filter(at).map(limpa_),
-    modelos: ler_('Modelos').filter(at).map(limpa_),
-    produtos: produtosRede_(p.posto, verCompra),
-    postos: postosPub_(u), usuario: pubUser_(u), agente: agenteStatus_(p.posto), geral: geralPub_(), ts: agora_()
-  };
+  const d = { clientes: ler_('Clientes').filter(at).map(limpa_), veiculos: ler_('Veiculos').filter(at).map(limpa_), modelos: ler_('Modelos').filter(at).map(limpa_), produtos: produtosRede_(p.posto, verCompra) };
+  const r = { ok: true, postos: postosPub_(u), usuario: pubUser_(u), agente: agenteStatus_(p.posto), geral: geralPub_(), ts: agora_(), cat: catalogoVer_() };
+  // 1.17.0: o app manda a marca do que já tem; se nada mudou, a lista não vai de novo
+  r.ver = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(d), Utilities.Charset.UTF_8));
+  if (p.ver && p.ver === r.ver) r.iguais = true; else Object.assign(r, d);
+  return r;
 }
 
 /** Catálogo da rede: produtos do posto (com o estoque dele) + produtos cadastrados só em outros postos,
@@ -590,8 +651,8 @@ function salvarOS_(p, u) {
     }).filter(function (i) { return i.nome && i.qtd > 0; });
     const temCupom = !!(soDig_(o.CupomChave) || String(o.CupomNumero || '').trim() || reg.CupomChave || reg.CupomNumero);
     if (p.fechar && !temCupom && postoCfg_(posto).VenderSemEstoque === 'NAO') {
-      const prods = {};
-      ler_('Produtos').forEach(function (x) { if (x.Posto === posto) prods[x.Codigo] = x; });
+      const prods = {}, sd = saldosPosto_(posto).itens;   // 1.17.0: vale o saldo mais novo (Parciais)
+      ler_('Produtos').forEach(function (x) { if (x.Posto === posto) { if (sd[x.Codigo] !== undefined) x.Estoque = String(sd[x.Codigo]); prods[x.Codigo] = x; } });
       const soma = {};
       itens.forEach(function (i) { if (i.codigo && prods[i.codigo]) soma[i.codigo] = (soma[i.codigo] || 0) + i.qtd; });
       const falta = Object.keys(soma).filter(function (k) { return soma[k] > num_(prods[k].Estoque) + 0.0005; })
@@ -623,10 +684,11 @@ function salvarOS_(p, u) {
       }
     }
     gravar_('OS', reg);
+    const avisoEst = reg.EstoqueBaixado === 'SIM' ? baixaParciais_(reg, u, !baixadoAntes) : '';
     let veiculo = null;
     if (reg.VeiculoId) veiculo = atualizarVeiculoPelaOS_(reg, u);
     log_(u.Login, p.fechar ? 'OS_FECHAR' : 'OS_SALVAR', reg.Id);
-    return { ok: true, os: osPub_(reg), veiculo: veiculo, estoque: estoque };
+    return { ok: true, os: osPub_(reg), veiculo: veiculo, estoque: estoque, avisoEstoque: avisoEst };
   } finally { lock.releaseLock(); }
 }
 function atualizarVeiculoPelaOS_(os, u) {
@@ -711,7 +773,7 @@ function restaurarOS_(p, u) {
     }
     gravar_('OS', o);
     log_(u.Login, 'OS_RESGATAR', o.Id + ' nº ' + o.Numero + ' (excluída antes por ' + o.ExcluidoPor + ': ' + o.MotivoExclusao + ')');
-    return { ok: true, os: osPub_(o), estoque: estoque };
+    return { ok: true, os: osPub_(o), estoque: estoque, avisoEstoque: o.EstoqueBaixado === 'SIM' ? baixaParciais_(o, u, true) : '' };
   } finally { lock.releaseLock(); }
 }
 /* =================== CATÁLOGO DE APLICAÇÃO (fornecedores: qual filtro/óleo serve em qual veículo) =================== */
@@ -751,6 +813,15 @@ function buscarAplicacoes_(p) {
   });
   const s = saldosPosto_(String(p.posto || ''));
   return { ok: true, total: l.length, lista: l.slice(0, Number(p.limite) || 300).map(limpa_), saldos: { em: s.em, fonte: s.fonte, itens: s.itens } };
+}
+/** 1.17.0: catálogo inteiro para o aparelho procurar sem esperar o servidor. Só vai de novo quando algum catálogo muda. */
+const CAT_COLS = ['Fornecedor', 'CodigoFornecedor', 'CodigoProduto', 'Produto', 'Tipo', 'Marca', 'Modelo', 'Motor', 'Anos', 'Obs', 'Fonte', 'FonteUrl', 'FonteData'];
+function catalogoVer_() { return ler_('Catalogos').map(function (c) { return c.Id + ':' + c.Linhas; }).join('|') || '0'; }
+function catalogoBase_(p, u) {
+  if (!postoOk_(u, p.posto)) return { erro: 'Sem acesso a este posto.' };
+  const ver = catalogoVer_(); if (p.ver && p.ver === ver) return { ok: true, ver: ver, iguais: true };
+  const a = lerAba_('Aplicacoes'), ix = CAT_COLS.map(function (c) { return a.cab.indexOf(c); });
+  return { ok: true, ver: ver, cols: CAT_COLS, linhas: a.v.filter(function (r) { return r[0]; }).map(function (r) { return ix.map(function (i) { return i < 0 ? '' : r[i]; }); }) };
 }
 /** Recebe o arquivo (PDF/planilha, guardado no Drive) e, se for planilha, as linhas já mapeadas. Envio em partes: a 1ª cria o catálogo. */
 function enviarCatalogo_(p, u) {
@@ -799,6 +870,7 @@ function removerAplicacoes_(ids) {
   const fica = v.filter(function (r) { return ids.indexOf(txt_(r[ic])) < 0; });
   sh.getRange(2, 1, n - 1, h.length).clearContent();
   if (fica.length) sh.getRange(2, 1, fica.length, h.length).setValues(fica);
+  suja_('Aplicacoes');
 }
 function excluirCatalogo_(p, u) {
   const lock = travar_(60000);
@@ -806,7 +878,7 @@ function excluirCatalogo_(p, u) {
     const c = ler_('Catalogos').filter(function (x) { return x.Id === p.id; })[0];
     if (!c) return { erro: 'Catálogo não encontrado.' };
     removerAplicacoes_([c.Id]);
-    const sh = aba_('Catalogos'); sh.deleteRow(c._linha);
+    const sh = aba_('Catalogos'); sh.deleteRow(c._linha); suja_('Catalogos');
     log_(u.Login, 'CATALOGO_EXCLUIDO', c.Fornecedor + ' – ' + c.Nome);
     return { ok: true };
   } finally { lock.releaseLock(); }
@@ -854,14 +926,15 @@ function anexarCupom_(p, u) {
     o.CupomAnexadoPor = u.Login + ' ' + agora_();
     if (o.Status !== 'FECHADA') { o.Status = 'FECHADA'; o.FechadoEm = agora_(); o.FechadoPor = u.Login; }
     let estoque = [];
-    if ((o.CupomChave || o.CupomNumero) && o.EstoqueBaixado !== 'SIM') {
+    const estNovo = (o.CupomChave || o.CupomNumero) && o.EstoqueBaixado !== 'SIM';
+    if (estNovo) {
       estoque = movimentarEstoque_(o.Posto, parse_(o.Itens, []), -1, 'SAIDA_CUPOM', 'O.S. ' + o.Id + ' / cupom ' + o.CupomNumero, u.Login, o.CupomData);
       o.EstoqueBaixado = 'SIM';
     }
     o.AtualizadoEm = agora_(); o.AtualizadoPor = u.Login;
     gravar_('OS', o);
     log_(u.Login, 'CUPOM_ANEXADO', o.Id + ' nº ' + o.Numero + ' cupom ' + o.CupomNumero + (p.pdf ? ' (PDF)' : ''));
-    return { ok: true, os: osPub_(o), estoque: estoque };
+    return { ok: true, os: osPub_(o), estoque: estoque, avisoEstoque: estNovo ? baixaParciais_(o, u, true) : '' };
   } finally { lock.releaseLock(); }
 }
 function excluirOS_(p, u) {
@@ -875,7 +948,7 @@ function excluirOS_(p, u) {
     if (o.EstoqueBaixado === 'SIM') { estoque = movimentarEstoque_(o.Posto, parse_(o.Itens, []), 1, 'ESTORNO_EXCLUSAO', 'O.S. ' + o.Id, u.Login); o.EstoqueBaixado = 'ESTORNADO'; }
     gravar_('OS', o);
     log_(u.Login, 'OS_EXCLUIR', o.Id + ' – ' + o.MotivoExclusao);
-    return { ok: true, os: osPub_(o), estoque: estoque };
+    return { ok: true, os: osPub_(o), estoque: estoque, avisoEstoque: o.EstoqueBaixado === 'ESTORNADO' ? baixaParciais_(o, u, false) : '' };
   } finally { lock.releaseLock(); }
 }
 
@@ -1057,6 +1130,101 @@ function teamsPost_(url, titulo, linhas) {
 }
 
 /* =================== DASHBOARD =================== */
+/** 1.17.0 – GESTÃO DA TROCA DE ÓLEO: O.S. feitas e excluídas, ranking dos trocadores, clientes, pós-venda e mais usados. Só leitura.
+ *  Trocador = quem abriu a O.S. (CriadoPor). Captação = 1ª O.S. fechada da vida do cliente, feita por ele.
+ *  Voltou com ele = cliente atendido no período que já tinha uma O.S. fechada antes, também dele. */
+const GRUPOS_USO = [['FILTROS', 'Filtros', /^FILTRO_/, /FILTRO|\bFILT\b/], ['LUBRIFICANTES', 'Lubrificantes', /^(OLEO_|GRAXA)/, /LUBRAX|OLEO|\bGRAXA|15W|10W|5W|20W|0W|SAE|ATF/], ['ADITIVOS', 'Aditivos e ARLA', /^(ADITIVO|ARLA)$/, /ADITIVO|ARLA|RADIADOR|COOLANT|FLUIDO/], ['SERVICOS', 'Serviços', /^SERVICO$/, /MAO DE OBRA|SERVICO/]];
+function grupoUso_(i) {
+  const t = String(i.tipo || ''), n = norm_(i.nome).toUpperCase();
+  for (let k = 0; k < GRUPOS_USO.length; k++) if (GRUPOS_USO[k][2].test(t)) return GRUPOS_USO[k][0];
+  for (let k = 0; k < GRUPOS_USO.length; k++) if (GRUPOS_USO[k][3].test(n)) return GRUPOS_USO[k][0];
+  return 'OUTROS';
+}
+/** Vendas por vendedor (relatório de comissão do B2Click, aba Vendedores do Parciais): só os trocadores, sem combustível. Vale o último envio de cada dia. */
+function comissaoTrocadores_(posto, de, ate, trocs) {
+  const cod = codParciais_(posto), sh = cod && luSS_().getSheetByName('Vendedores'), r = { dias: [], v: {} };
+  if (!sh || sh.getLastRow() < 2) return r;
+  const n = sh.getLastRow() - 1, ks = Object.keys(trocs).sort(), cc = CacheService.getScriptCache();
+  const ck = 'COM_' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, [cod, de, ate, n, ks.join()].join('|'), Utilities.Charset.UTF_8)).slice(0, 40), em = cc.get(ck);
+  if (em) { const x = parse_(em, null); if (x) return x; }
+  const hm = function (v) { v = txt_(v); return v.length > 10 ? v.slice(11, 16) : v; }, ult = {};
+  sh.getRange(2, 2, n, 3).getValues().forEach(function (l, i) { const d = txt_(l[1]).slice(0, 10), h = hm(l[2]); if (txt_(l[0]) !== cod || d < de || d > ate) return; if (!ult[d] || h >= ult[d].h) ult[d] = { h: h, i: i }; });
+  const ds = Object.keys(ult).sort(); if (!ds.length) return r;
+  const is = ds.map(function (d) { return ult[d].i; }), a = Math.min.apply(null, is), b = Math.max.apply(null, is), js = sh.getRange(2 + a, 7, b - a + 1, 1).getValues();
+  ds.forEach(function (d) {
+    const j = parse_(String(js[ult[d].i - a][0]), null); if (!j || !j.p || !j.p.itens) return; r.dias.push(d);
+    j.p.itens.forEach(function (it) { const vd = String(it.vd || '').toLowerCase(), c = String(it.c || ''); if (!trocs[vd] || !c || String(it.s) === '1' || /^1000[1-4]$/.test(c)) return;
+      const x = r.v[vd] = r.v[vd] || {}, y = x[c] = x[c] || [0, 0]; y[0] += Number(it.q) || 0; y[1] += Number(it.v) || 0; });
+  });
+  try { cc.put(ck, JSON.stringify(r), 300); } catch (e) { }
+  return r;
+}
+function gestaoTroca_(p, u) {
+  const postos = p.posto === 'TODOS' ? postosDo_(u) : [p.posto];
+  if (!postos.every(function (x) { return postoOk_(u, x); })) return { erro: 'Posto não liberado.' };
+  const tudo = pode_(u, 'gestao'), modo = cfg_('RANKING_TROCADOR', GERAL.RANKING_TROCADOR);   // trocador vê só o ranking (SIM | SEMRS = sem valores | NAO)
+  if (!tudo && !(u.Perfil === 'TROCADOR' && modo !== 'NAO')) return { erro: 'Seu login não tem permissão para esta ação.' };
+  const de = p.de || hoje_().slice(0, 8) + '01', ate = p.ate || hoje_(), no = function (d) { d = String(d || '').slice(0, 10); return d >= de && d <= ate; };
+  const nomes = {}; ler_('Usuarios').forEach(function (x) { nomes[String(x.Login).toLowerCase()] = x.Nome; });
+  const nome = function (l) { return nomes[String(l || '').toLowerCase()] || String(l || '—'); };
+  const todas = ler_('OS').filter(function (o) { return postos.indexOf(o.Posto) >= 0; });
+  const fech = todas.filter(function (o) { return o.Status === 'FECHADA'; }).sort(function (a, b) { return a.Data === b.Data ? (a.CriadoEm < b.CriadoEm ? -1 : 1) : a.Data < b.Data ? -1 : 1; });
+  const pub = function (o) { return { id: o.Id, n: o.Numero, posto: o.Posto, data: o.Data, em: o.CriadoEm, cli: o.ClienteNome, cliId: o.ClienteId, placa: o.Placa, total: num_(o.Total), st: o.Status, por: nome(o.CriadoPor), caixa: o.CaixaNome || '', cupom: o.CupomNumero || '', lancada: !!o.LancadaEm, itens: parse_(o.Itens, []).map(function (i) { return num_(i.qtd) + ' ' + i.nome; }).join(' · ').slice(0, 200) }; };
+  const feitas = todas.filter(function (o) { return o.Status !== 'EXCLUIDA' && no(o.Data); }).sort(function (a, b) { return a.CriadoEm < b.CriadoEm ? 1 : -1; });
+  const excl = todas.filter(function (o) { return o.Status === 'EXCLUIDA' && no(o.ExcluidoEm); }).sort(function (a, b) { return a.ExcluidoEm < b.ExcluidoEm ? 1 : -1; });
+  // trocadores: perfil no Troca, função no Parciais ou frentista em treinamento
+  const troc = {}; ler_('Usuarios').forEach(function (x) { if (x.Perfil === 'TROCADOR' && x.Ativo !== 'NAO') troc[String(x.Login).toLowerCase()] = 1; });
+  try { const cf = luCfgs_(); postos.forEach(function (po) { ((cf[codParciais_(po)] || {}).colaboradores || []).forEach(function (k) { if (!k.ativo || !k.cod) return; const l = k.cod.toLowerCase(); if (luPerfis_('', k.funcao).troca === 'TROCADOR' || emTreino_(k.cod)) { troc[l] = 1; if (!nomes[l]) nomes[l] = k.nome; } }); }); } catch (e) { }
+  // ranking
+  const R = {}, r_ = function (l) { l = String(l || ''); const k = l.toLowerCase(); return R[k] = R[k] || { login: l, nome: nome(l), clientes: 0, veiculos: 0, os: 0, abertas: 0, excluidas: 0, trocas: 0, valor: 0, litros: 0, captacao: 0, voltaram: 0, atendidos: 0, pecas: 0, pecasOS: 0, valorOS: 0, valorFora: 0, pos: 0, posFeito: 0, notas: 0, somaNotas: 0 }; };
+  const cs = ler_('Clientes').filter(function (c) { return c.Status === 'ATIVO'; });
+  cs.forEach(function (c) { if (c.CriadoPor && no(c.CriadoEm) && (!c.PostoOrigem || postos.indexOf(c.PostoOrigem) >= 0)) r_(c.CriadoPor).clientes++; });
+  const vMap = {}; ler_('Veiculos').forEach(function (v) { vMap[v.Id] = v; if (v.Status === 'ATIVO' && v.CriadoPor && no(v.CriadoEm) && (!v.UltimoPosto || postos.indexOf(v.UltimoPosto) >= 0)) r_(v.CriadoPor).veiculos++; });
+  const osV = {}, hist = {}, C = {}, uso = {}, volta = {}, atend = {};
+  fech.forEach(function (o) {
+    const l = String(o.CriadoPor || '').toLowerCase(), h = hist[o.ClienteId] = hist[o.ClienteId] || { n: 0, por: {} }, t = num_(o.Total);
+    const c = C[o.ClienteId] = C[o.ClienteId] || { id: o.ClienteId, nome: o.ClienteNome, n: 0, v: 0, prim: o.Data, noPer: 0, vPer: 0 };
+    c.n++; c.v += t; c.ult = o.Data; c.por = nome(o.CriadoPor); c.placa = o.Placa; c.nome = o.ClienteNome || c.nome;
+    if (no(o.Data)) {
+      const r = r_(o.CriadoPor); r.os++; r.valor += t; if (o.TrocaOleo === 'SIM') r.trocas++; c.noPer++; c.vPer += t;
+      if (o.ClienteId && !h.n) r.captacao++;
+      const k = l + '|' + o.ClienteId; if (!atend[k]) { atend[k] = 1; r.atendidos++; }
+      if (h.por[l] && !volta[k]) { volta[k] = 1; r.voltaram++; }
+      parse_(o.Itens, []).forEach(function (i) { const q = num_(i.qtd), g = grupoUso_(i); if (i.tipo === 'OLEO_MOTOR') r.litros += q; if (i.codigo) { r.pecas += q; r.pecasOS += q; const kv = o.Posto + '|' + l, dv = String(o.CupomData || o.FechadoEm || o.Data).slice(0, 10); ((osV[kv] = osV[kv] || {})[i.codigo] = osV[kv][i.codigo] || []).push([dv, q]); } const G = uso[g] = uso[g] || {}, ki = i.codigo || i.nome, x = G[ki] = G[ki] || { c: i.codigo, n: i.nome, q: 0, v: 0, os: 0 }; x.q += q; x.v += num_(i.total) || q * num_(i.preco); x.os++; });
+    }
+    h.n++; h.por[l] = 1;
+  });
+  // Base = relatório de comissão. Ex.: relatório 10 un. do filtro e 2 un. com O.S. → total 10 (2 com O.S. + 8 fora do app). O que tem O.S. não conta de novo.
+  Object.keys(R).forEach(function (k) { R[k].valorOS = R[k].valor; });
+  const base = { ligado: ligado_('RANKING_COMISSAO'), dias: 0, ult: '' };
+  if (base.ligado) postos.forEach(function (po) {
+    try {
+      const rel = comissaoTrocadores_(po, de, ate, troc), dia = {}; rel.dias.forEach(function (d) { dia[d] = 1; if (d > base.ult) base.ult = d; }); base.dias = Math.max(base.dias, rel.dias.length);
+      Object.keys(rel.v).forEach(function (vd) { const r = r_(vd), meus = osV[po + '|' + vd] || {};
+        Object.keys(rel.v[vd]).forEach(function (c) { const y = rel.v[vd][c], comOS = (meus[c] || []).reduce(function (t, x) { return t + (dia[x[0]] ? x[1] : 0); }, 0), fora = Math.max(0, y[0] - comOS); if (fora < 0.0005) return;
+          const vf = y[0] ? y[1] * fora / y[0] : 0; r.pecas += fora; r.valor += vf; r.valorFora += vf; }); });
+    } catch (e) { base.erro = String(e.message || e).slice(0, 120); }
+  });
+  todas.forEach(function (o) { if (o.Status === 'ABERTA' && no(o.Data)) r_(o.CriadoPor).abertas++; if (o.Status === 'EXCLUIDA' && no(o.ExcluidoEm)) r_(o.CriadoPor).excluidas++; });
+  // pós-venda: conta para o trocador que fez a O.S.; "feitoPor" é quem falou com o cliente
+  const dono = {}; todas.forEach(function (o) { dono[o.Id] = o; }); const pos = [];
+  ler_('Lembretes').forEach(function (l) { if (l.Tipo !== 'POSVENDA' || postos.indexOf(l.Posto) < 0) return; const feito = l.Status === 'CONCLUIDO'; if (!no(l.CriadoEm) && !(feito && no(l.AtualizadoEm))) return;
+    const o = dono[l.OSId]; if (o) { const r = r_(o.CriadoPor); r.pos++; if (feito) { r.posFeito++; if (num_(l.Nota)) { r.notas++; r.somaNotas += num_(l.Nota); } } }
+    pos.push({ id: l.Id, em: l.CriadoEm.slice(0, 10), cli: l.ClienteNome, cliId: l.ClienteId, placa: l.Placa, os: o ? o.Numero : '', osId: l.OSId, por: o ? nome(o.CriadoPor) : '—', st: l.Status, res: l.Resultado, nota: num_(l.Nota), obs: l.Obs, feitoPor: feito ? nome(l.AtualizadoPor) : '', feitoEm: feito ? l.AtualizadoEm.slice(0, 10) : '' }); });
+  const prox = {}; Object.keys(vMap).forEach(function (k) { const v = vMap[k]; if (v.Status === 'ATIVO' && v.ProximaData && (!prox[v.ClienteId] || v.ProximaData < prox[v.ClienteId])) prox[v.ClienteId] = v.ProximaData; });
+  const clientes = cs.filter(function (c) { return C[c.Id] || !c.PostoOrigem || postos.indexOf(c.PostoOrigem) >= 0; }).map(function (c) { const x = C[c.Id] || {}; return { id: c.Id, cod: c.Codigo, nome: c.Nome, n: x.n || 0, v: arred_(x.v || 0), nPer: x.noPer || 0, vPer: arred_(x.vPer || 0), ult: x.ult || '', por: x.por || '', prox: prox[c.Id] || '', cad: c.CriadoEm.slice(0, 10), cadPor: nome(c.CriadoPor) }; });
+  const f3 = function (x) { return Math.round(x * 1000) / 1000; }, fim_ = function (r) { ['valor', 'valorOS', 'valorFora'].forEach(function (k) { r[k] = arred_(r[k]); }); ['litros', 'pecas', 'pecasOS'].forEach(function (k) { r[k] = f3(r[k]); }); return r; };
+  if (!tudo) {
+    return { ok: true, de: de, ate: ate, soRanking: true, semRS: modo === 'SEMRS', base: base, eu: u.Login, ranking: Object.keys(R).filter(function (k) { return troc[k]; }).map(function (k) { const r = R[k]; fim_(r); if (modo === 'SEMRS') { delete r.valor; delete r.valorOS; delete r.valorFora; } r.nota = r.notas ? arred_(r.somaNotas / r.notas) : 0; delete r.somaNotas; return r; }) };
+  }
+  return {
+    ok: true, de: de, ate: ate, base: base, totFeitas: feitas.length, feitas: feitas.slice(0, 1000).map(pub),
+    excluidas: excl.slice(0, 500).map(function (o) { return Object.assign(pub(o), { exEm: o.ExcluidoEm, exPor: nome(o.ExcluidoPor), motivo: o.MotivoExclusao }); }),
+    ranking: Object.keys(R).map(function (k) { const r = fim_(R[k]); r.troc = !!troc[k]; r.nota = r.notas ? arred_(r.somaNotas / r.notas) : 0; delete r.somaNotas; return r; }).filter(function (r) { return r.login; }),
+    clientes: clientes, pos: pos.sort(function (a, b) { return a.em < b.em ? 1 : -1; }).slice(0, 1000),
+    uso: GRUPOS_USO.map(function (g) { return [g[0], g[1]]; }).concat([['OUTROS', 'Outros']]).map(function (g) { const G = uso[g[0]] || {}; return { k: g[0], n: g[1], itens: Object.keys(G).map(function (c) { const x = G[c]; x.q = f3(x.q); x.v = arred_(x.v); return x; }).sort(function (a, b) { return b.q - a.q; }) }; })
+  };
+}
 function dashboard_(p, u) {
   const postos = p.posto === 'TODOS' ? postosDo_(u) : [p.posto];
   if (!postos.every(function (x) { return postoOk_(u, x); })) return { erro: 'Posto não liberado.' };
@@ -1136,7 +1304,8 @@ function movimentarEstoque_(posto, itens, sinal, tipo, ref, usuario, dataCupom) 
     alterados[String(it.codigo)] = String(depois);
   });
   if (!movs.length) return [];
-  sh.getRange(2, ix.Estoque + 1, v.length, 1).setNumberFormat('@').setValues(v.map(function (r) { return [txt_(r[ix.Estoque])]; }));
+  sh.getRange(2, ix.Estoque + 1, v.length, 1).setNumberFormat('@').setValues(v.map(function (r) { return [txt_(r[ix.Estoque])]; })); suja_('Produtos');
+  try { CacheService.getScriptCache().remove('SALDOS_' + posto); } catch (e) { }
   acrescentar_('EstoqueMov', movs);
   return Object.keys(alterados).map(function (k) { return { Codigo: k, Estoque: alterados[k] }; });
 }
@@ -1214,6 +1383,7 @@ function importarProdutos_(p, u) {
     if (v.length) sh.getRange(2, 1, v.length, h.length).setNumberFormat('@').setValues(v);
     const sobra = (n0 - 1) - v.length;
     if (sobra > 0) sh.getRange(v.length + 2, 1, sobra, h.length).clearContent();
+    suja_('Produtos');
     let resumo = null;
     if (p.ultimo) {
       log_(u.Login, 'IMPORTAR_PRODUTOS', postos.join(',') + ' lote ' + p.lote + (removidos ? ' removidos ' + removidos : ''));
@@ -1525,7 +1695,7 @@ function garantirAgenteUnico_() {
     if (!sh) return null;
     const n = Math.max(1, sh.getLastRow());
     const ks = sh.getRange(1, 1, n, 1).getValues().map(function (r) { return String(r[0]).trim(); });
-    AGU_LINHAS_.forEach(function (l) { if (ks.indexOf(l[0]) < 0) sh.appendRow(l); });
+    AGU_LINHAS_.forEach(function (l) { if (ks.indexOf(l[0]) < 0) { sh.appendRow(l); suja_('Config'); } });
     return sh;
   } catch (e) { return null; }
 }
@@ -1546,7 +1716,7 @@ function aguGravar_(chave, valor) {
   if (!sh) throw new Error('Aba Config não encontrada.');
   const ks = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(function (r) { return String(r[0]).trim(); });
   const i = ks.indexOf(chave);
-  sh.getRange(i + 1, 2).setValue(valor);
+  sh.getRange(i + 1, 2).setValue(valor); suja_('Config');
 }
 
 function ligarAgenteUnico() {
@@ -1743,7 +1913,7 @@ function luSessao_(tok) {
   let p = null; try { p = JSON.parse(String(row[2])); } catch (e) { return null; }
   const ag = luAgora_();
   if (String(row[4]).slice(0, 10) !== ag.slice(0, 10)) { try { sh.getRange(f.getRow(), 5).setValue(ag); } catch (e) { } }
-  try { c.put(k, JSON.stringify(p), 300); } catch (e) { }
+  try { c.put(k, JSON.stringify(p), 1800); } catch (e) { }   // 1.17.0: 30 min (igual à Comanda)
   return p;
 }
 function luApagarSessoes_(filtro) {

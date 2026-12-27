@@ -34,6 +34,37 @@ function saldosParciais_(cod) {
   tab('EstoqueMov').forEach(function (m) { if (m.Em > lote && it[m.Codigo] !== undefined) it[m.Codigo] = Math.round((it[m.Codigo] - num_(m.Qtd)) * 1000) / 1000; });
   return { em: lote, itens: it };
 }
+/* 1.17.0 – BAIXA NO ESTOQUE ÚNICO (planilha do Parciais, aba EstoqueMov), igual à Comanda. O relatório base é sempre o do Parciais.
+ * Ref TROCA:<Id da O.S.>, vendedor = quem abriu a O.S. Grava só a diferença: editou, excluiu ou resgatou a O.S., acerta sozinho.
+ * Liga/desliga em Configurações: BAIXA_PARCIAIS. Se o Parciais falhar, a O.S. é gravada do mesmo jeito e o caixa vê o aviso. */
+const CAB_EST_MOV_ = ['Id', 'Posto', 'Em', 'Dia', 'Origem', 'Ref', 'Codigo', 'Nome', 'Qtd', 'Por', 'Vendedor', 'Doc'];
+function codParciais_(posto) { const c = String(postoCfg_(posto).CodigoPosto || '').trim(); if (c) return c; const ps = Object.keys(luCfgs_()); return ps.length === 1 ? ps[0] : ''; }
+function baixaParciais_(o, u, nova) {
+  if (!ligado_('BAIXA_PARCIAIS')) return '';
+  try {
+    const cod = codParciais_(o.Posto); if (!cod) return 'Estoque do Parciais não baixado: falta o código do posto em Configurações.';
+    const ref = 'TROCA:' + o.Id, vd = String(o.CriadoPor || ''), quer = {}, tem = {}, nome = {};
+    let sh = luSS_().getSheetByName('EstoqueMov');
+    if (!sh) return 'Estoque do Parciais não baixado: aba EstoqueMov não encontrada.';
+    const col = sh.getLastRow() > 1 ? sh.getRange(2, 6, sh.getLastRow() - 1, 1).getValues() : []; let n = 0;
+    col.forEach(function (r, i) { if (String(r[0]) !== ref) return; const m = sh.getRange(i + 2, 1, 1, CAB_EST_MOV_.length).getValues()[0]; n++; if (String(m[4]) !== 'TROCA') return; const c = String(m[6]); tem[c] = (tem[c] || 0) + num_(m[8]); nome[c] = String(m[7]); });
+    if (!n && !nova) return '';   // O.S. antiga, de antes desta ligação: não mexe
+    const vale = o.Status === 'FECHADA' && o.EstoqueBaixado === 'SIM', dc = String(o.CupomData || '');
+    if (vale && !n && dc) {   // cupom anexado depois: se o relatório de estoque já é mais novo que a venda, ela já está descontada nele
+      const t = luLinhasParciais_('EstoqueLotes'), iP = t.cab.indexOf('Posto'), iR = t.cab.indexOf('RelEm');
+      const rel = t.rows.filter(function (r) { return txt_(r[iP]) === cod; }).map(function (r) { return txt_(r[iR]); }).sort().pop() || '';
+      if (rel > (dc.length <= 10 ? dc + ' 23:59:59' : dc.replace('T', ' '))) return '';
+    }
+    if (vale) parse_(o.Itens, []).forEach(function (i) { if (!i.codigo) return; quer[i.codigo] = (quer[i.codigo] || 0) + num_(i.qtd); nome[i.codigo] = i.nome; });
+    const ag = agora_(), dia = (dc || String(o.FechadoEm || ag)).slice(0, 10), novas = [];
+    Object.keys(Object.assign({}, quer, tem)).forEach(function (c) { const d = arred3_((quer[c] || 0) - (tem[c] || 0)); if (Math.abs(d) < 0.0005) return;
+      novas.push([ref + '|' + c + '|' + vd + '|' + (n + novas.length + 1), cod, ag, dia, 'TROCA', ref, c, String(nome[c] || '').slice(0, 120), String(d), u.Nome || u.Login, vd, 'O.S. ' + o.Numero + ' ' + dataBR_(o.Data).slice(0, 5)]); });
+    if (!novas.length) return '';
+    sh.getRange(sh.getLastRow() + 1, 1, novas.length, CAB_EST_MOV_.length).setNumberFormat('@').setValues(novas); SpreadsheetApp.flush();
+    try { CacheService.getScriptCache().remove('SALDOS_' + o.Posto); } catch (e) { }
+    return '';
+  } catch (e) { log_(u.Login, 'ESTOQUE_PARCIAIS_ERRO', o.Id + ' ' + String(e.message || e)); return 'Estoque do Parciais não baixado: ' + (e.message || e); }
+}
 function saldosPostoAcao_(p, u) {
   if (!postoOk_(u, p.posto)) return { erro: 'Sem acesso a este posto.' };
   const s = saldosPosto_(String(p.posto)); return { ok: true, em: s.em, fonte: s.fonte, itens: s.itens };
