@@ -8,9 +8,10 @@ ABAS.SugestaoCompra = ['Id', 'Posto', 'Codigo', 'Nome', 'Qtd', 'Obs', 'Por', 'Po
 function sugestaoCompra_(p, u) {
   const posto = String(p.posto || '');
   if (!postoOk_(u, posto)) return { erro: 'Sem acesso a este posto.' };
+  const sal = saldosPosto_(posto); limparNecessidade_(posto, sal.itens);
   const lista = ler_('SugestaoCompra').filter(function (x) { return x.Posto === posto && num_(x.Qtd) > 0; })
     .map(function (x) { return { codigo: x.Codigo, nome: x.Nome, qtd: num_(x.Qtd), obs: x.Obs, por: x.PorNome || x.Por, em: x.Em }; });
-  return { ok: true, lista: lista };
+  return { ok: true, lista: lista, necessidade: ligado_('PROCURA_LIGADA') ? necessidades_(posto).slice(0, 200) : [], saldos: { em: sal.em, fonte: sal.fonte, itens: sal.itens } };
 }
 
 function salvarSugestaoCompra_(p, u) {

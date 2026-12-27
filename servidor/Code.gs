@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.15.0';
+const VERSAO = '1.16.0';
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -25,7 +25,7 @@ const ABAS = {
   EstoqueMov: ['Id','Data','Posto','Codigo','Nome','Tipo','Qtd','EstoqueAntes','EstoqueDepois','Referencia','Usuario'],
   EstoqueHist: ['Lote','Data','Posto','Codigo','Nome','EstoqueAnterior','SaidasCupom','EstoqueImportado','Diferenca','PrecoAnterior','PrecoNovo','Situacao','Usuario'],
   EstoqueLotes: ['Lote','Data','Posto','Usuario','Arquivo','Linhas','Novos','Atualizados','Entradas','Divergencias','Precos','Removidos','Responsavel'],
-  Aplicacoes: ['Id','Fornecedor','CodigoFornecedor','CodigoProduto','Produto','Tipo','Marca','Modelo','Motor','Anos','Obs','CatalogoId','CriadoEm','CriadoPor'],
+  Aplicacoes: ['Id','Fornecedor','CodigoFornecedor','CodigoProduto','Produto','Tipo','Marca','Modelo','Motor','Anos','Obs','CatalogoId','CriadoEm','CriadoPor','Fonte','FonteUrl','FonteData'],
   Catalogos: ['Id','Fornecedor','Nome','Url','Tipo','Linhas','CriadoEm','CriadoPor'],
   Log:        ['Data','Usuario','Acao','Detalhe']
 };
@@ -41,10 +41,13 @@ const PERFIS = {
 const GERAL = {
   EMAIL_ADMIN: 'apoio.escada@pichilau.com.br', MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo',
   COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0', DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg',
-  DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM', IMPORT_MAPA: ''
+  DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM', IMPORT_MAPA: '',
+  TREINO_LIGADO: 'SIM', TREINO_CODIGOS: '',
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM',
+  CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 function geral_() { const g = {}; Object.keys(GERAL).forEach(function (k) { g[k] = cfg_(k, GERAL[k]); }); return g; }
-function geralPub_() { const g = geral_(); delete g.EMAIL_ADMIN; return g; }
+function geralPub_() { const g = geral_(); delete g.EMAIL_ADMIN; delete g.TREINO_CODIGOS; return g; }
 
 const MSG = {
   troca: 'Olá, {nome}! Aqui é do {posto}. A troca de óleo do seu veículo {placa} ({modelo}) está prevista para {data}{km_txt}. Quer agendar? É só responder esta mensagem.',
@@ -89,7 +92,7 @@ function rotear_(p) {
     salvarCliente: [salvarCliente_, 'cadastro'], unificarClientes: [unificarClientes_, 'unificar'],
     salvarVeiculo: [salvarVeiculo_, 'cadastro'],
     salvarModelo: [salvarModelo_, 'cadastro'], unificarModelos: [unificarModelos_, 'unificar'],
-    salvarOS: [salvarOS_, 'os_editar'], listarOS: [listarOS_, 'ver'], obterOS: [obterOS_, 'ver'], excluirOS: [excluirOS_, 'os_excluir'], restaurarOS: [restaurarOS_, 'os_excluir'], anexarCupom: [anexarCupom_, 'cupom'], catalogos: [catalogos_, 'ver'], buscarAplicacoes: [buscarAplicacoes_, 'ver'], enviarCatalogo: [enviarCatalogo_, 'catalogo'], excluirCatalogo: [excluirCatalogo_, 'catalogo'], acharOSCupom: [acharOSCupom_, 'cupom'], marcarLancada: [marcarLancada_, 'os_fechar'],
+    salvarOS: [salvarOS_, 'os_editar'], listarOS: [listarOS_, 'ver'], obterOS: [obterOS_, 'ver'], excluirOS: [excluirOS_, 'os_excluir'], restaurarOS: [restaurarOS_, 'os_excluir'], anexarCupom: [anexarCupom_, 'cupom'], catalogos: [catalogos_, 'ver'], buscarAplicacoes: [buscarAplicacoesPosto_, 'ver'], enviarCatalogo: [enviarCatalogo_, 'catalogo'], excluirCatalogo: [excluirCatalogo_, 'catalogo'], acharOSCupom: [acharOSCupom_, 'cupom'], marcarLancada: [marcarLancada_, 'os_fechar'],
     enviarEmail: [enviarEmail_, 'enviar'],
     extrato: [extrato_, 'extrato'],
     lembretes: [lembretes_, 'lembretes'], atualizarLembrete: [atualizarLembrete_, 'lembretes'], gerarLembretes: [gerarLembretesAgora_, 'lembretes'],
@@ -98,6 +101,7 @@ function rotear_(p) {
     estoqueLotes: [estoqueLotes_, 'ver_compra'], estoqueHistorico: [estoqueHistorico_, 'ver_compra'], estoqueMov: [estoqueMov_, 'ver_compra'],
     imprimir: [imprimir_, 'imprimir'], statusImpressao: [statusImpressao_, 'imprimir'], gerarPdf: [gerarPdf_, 'imprimir'],
     usuarios: [usuarios_, 'admin'], salvarUsuario: [salvarUsuario_, 'admin'],
+    registrarProcura: [registrarProcura_, 'ver'], saldosPosto: [saldosPostoAcao_, 'ver'],
     sugestaoCompra: [sugestaoCompra_, 'ver'], salvarSugestaoCompra: [salvarSugestaoCompra_, 'ver'],
     config: [config_, 'admin'], salvarConfig: [salvarConfig_, 'admin']
   };
@@ -161,7 +165,8 @@ function acrescentar_(nome, objs) {
   if (!objs.length) return;
   const sh = aba_(nome);
   const h = cab_(sh);
-  const lin = sh.getLastRow() + 1;
+  const lin = sh.getLastRow() + 1, falta = lin + objs.length - 1 - sh.getMaxRows();
+  if (falta > 0) sh.insertRowsAfter(sh.getMaxRows(), falta + 200);   // 1.16.0: aba nova nasce com 1000 linhas
   const rows = objs.map(function (o) { return h.map(function (c) { return cel_(o[c]); }); });
   sh.getRange(lin, 1, rows.length, h.length).setNumberFormat('@').setValues(rows);
 }
@@ -289,7 +294,7 @@ function login_(p) {
 function usuarioLU_(pe) {
   if (!pe) return null;
   if (pe.admin) { const a = ler_('Usuarios').filter(function (x) { return x.Perfil === 'ADMIN' && x.Ativo === 'SIM'; })[0]; return a ? Object.assign({}, a, { TrocarSenha: 'NAO' }) : null; }
-  const perfil = pe.perfis && pe.perfis.troca; if (!perfil) return null;
+  const perfil = (pe.perfis && pe.perfis.troca) || (emTreino_(pe.codigo) ? 'TROCADOR' : ''); if (!perfil) return null;
   const c = CacheService.getScriptCache(), k = 'lut_' + pe.codigo, em = c.get(k);
   let u = ler_('Usuarios').filter(function (x) { return String(x.Login).toLowerCase() === String(pe.codigo).toLowerCase(); })[0];
   if (!u || (!em && (u.Perfil !== perfil || u.Ativo !== 'SIM' || u.Nome !== pe.nome))) {
@@ -301,6 +306,11 @@ function usuarioLU_(pe) {
   }
   try { c.put(k, '1', 600); } catch (e) { }
   return Object.assign({}, u, { TrocarSenha: 'NAO' });
+}
+/** 1.16.0: frentista em treinamento na troca de óleo entra como TROCADOR (lista de códigos em Configurações). A função dele no Parciais não muda. */
+function emTreino_(cod) {
+  if (cfg_('TREINO_LIGADO', GERAL.TREINO_LIGADO) === 'NAO') return false;
+  return String(cfg_('TREINO_CODIGOS', '')).split(/[;,\s]+/).filter(String).indexOf(String(cod)) >= 0;
 }
 function mascararEmail_(e) { const m = String(e || '').match(/^(.)(.*)(@.*)$/); return m ? m[1] + '***' + m[3] : ''; }
 /** Esqueci a senha: código de 6 números para o e-mail do usuário (ou do administrador), vale 30 min, uso único. */
@@ -712,15 +722,35 @@ function pastaCatalogos_() {
 function catalogos_() {
   return { ok: true, lista: ler_('Catalogos').map(limpa_).sort(function (a, b) { return a.CriadoEm < b.CriadoEm ? 1 : -1; }), cfgMapa: cfg_('CATALOGO_MAPA', '') };
 }
+function buscarAplicacoesPosto_(p, u) { return postoOk_(u, p.posto) ? buscarAplicacoes_(p) : { erro: 'Sem acesso a este posto.' }; }
+/** 24.280, 24-280 e 24280 são o mesmo modelo; VW, GM e MB são apelidos das montadoras. */
+function juntaNum_(s) { return String(s || '').replace(/(\d)[.\-](?=\d{3}(\D|$))/g, '$1'); }
+/** O ano cai em alguma faixa? Ex.: (2001–2006), (05/2010→), (83→). */
+function anoServe_(s, ano) {
+  const c4 = function (x) { x = +String(x).split('/').pop(); return x < 100 ? x + (x > 40 ? 1900 : 2000) : x; };
+  return (String(s).match(/(?:\d{1,2}\/)?\d{2,4}(?:→|–(?:\d{1,2}\/)?\d{2,4})/g) || []).some(function (f) {
+    if (/→$/.test(f)) return ano >= c4(f.slice(0, -1));
+    const p = f.split('–'); return ano >= c4(p[0]) && ano <= c4(p[1]);
+  });
+}
+function apelidos_(m) {
+  const n = norm_(m);
+  return /volkswagen/.test(n) ? 'vw volks' : /general motors|chevrolet/.test(n) ? 'gm chevrolet general motors' : /mercedes/.test(n) ? 'mb mercedes benz' : '';
+}
 /** Busca por veículo (marca, modelo, motor, ano) ou por produto/código. Todas as palavras precisam aparecer. */
 function buscarAplicacoes_(p) {
-  const toks = norm_(p.q).split(' ').filter(String);
-  if (!toks.length) return { ok: true, lista: [] };
+  const toks = norm_(p.q).split(' ').filter(String), cod = String(p.codigoProduto || '').trim();
+  const toksJ = norm_(juntaNum_(p.q)).split(' ').filter(String);
+  const tem = function (t, k, a) { return t.indexOf(k) >= 0 || (/^(19[5-9]\d|20[0-4]\d)$/.test(k) && anoServe_(a.Motor + ' ' + a.Anos, +k)); };
+  if (!toks.length && !cod) return { ok: true, lista: [] };
   const l = ler_('Aplicacoes').filter(function (a) {
-    const t = norm_([a.Fornecedor, a.CodigoFornecedor, a.CodigoProduto, a.Produto, a.Tipo, a.Marca, a.Modelo, a.Motor, a.Anos, a.Obs].join(' '));
-    return toks.every(function (k) { return t.indexOf(k) >= 0; });
+    if (cod) return a.CodigoProduto.split(/[;,\s]+/).indexOf(cod) >= 0;   // 1.16.0: veículos de um produto nosso (código do B2Click)
+    const bruto = [a.Fornecedor, a.CodigoFornecedor, a.CodigoProduto, a.Produto, a.Tipo, a.Marca, apelidos_(a.Marca), a.Modelo, a.Motor, a.Anos, a.Obs].join(' ');
+    const t = norm_(bruto), tj = norm_(juntaNum_(bruto));
+    return toks.every(function (k) { return tem(t, k, a); }) || toksJ.every(function (k) { return tem(tj, k, a); });
   });
-  return { ok: true, total: l.length, lista: l.slice(0, Number(p.limite) || 300).map(limpa_) };
+  const s = saldosPosto_(String(p.posto || ''));
+  return { ok: true, total: l.length, lista: l.slice(0, Number(p.limite) || 300).map(limpa_), saldos: { em: s.em, fonte: s.fonte, itens: s.itens } };
 }
 /** Recebe o arquivo (PDF/planilha, guardado no Drive) e, se for planilha, as linhas já mapeadas. Envio em partes: a 1ª cria o catálogo. */
 function enviarCatalogo_(p, u) {
@@ -742,9 +772,10 @@ function enviarCatalogo_(p, u) {
       }
     }
     const linhas = (p.linhas || []).map(function (l) {
-      return { Id: novoId_('A'), Fornecedor: cat.Fornecedor, CodigoFornecedor: String(l.CodigoFornecedor || '').trim().slice(0, 40), CodigoProduto: String(l.CodigoProduto || '').trim().slice(0, 40),
-        Produto: String(l.Produto || '').trim().slice(0, 120), Tipo: String(l.Tipo || '').trim().slice(0, 40), Marca: String(l.Marca || '').trim().slice(0, 40), Modelo: String(l.Modelo || '').trim().slice(0, 80),
-        Motor: String(l.Motor || '').trim().slice(0, 60), Anos: String(l.Anos || '').trim().slice(0, 30), Obs: String(l.Obs || '').trim().slice(0, 200), CatalogoId: cat.Id, CriadoEm: agora_(), CriadoPor: u.Login };
+      return { Id: novoId_('A'), Fornecedor: cat.Fornecedor, CodigoFornecedor: String(l.CodigoFornecedor || '').trim().slice(0, 40), CodigoProduto: String(l.CodigoProduto || '').trim().slice(0, 300),
+        Produto: String(l.Produto || '').trim().slice(0, 120), Tipo: String(l.Tipo || '').trim().slice(0, 40), Marca: String(l.Marca || '').trim().slice(0, 40), Modelo: String(l.Modelo || '').trim().slice(0, 120),
+        Motor: String(l.Motor || '').trim().slice(0, 1500), Anos: String(l.Anos || '').trim().slice(0, 30), Obs: String(l.Obs || '').trim().slice(0, 200), CatalogoId: cat.Id, CriadoEm: agora_(), CriadoPor: u.Login,
+        Fonte: String(l.Fonte || '').trim().slice(0, 80), FonteUrl: /^https:\/\//i.test(String(l.FonteUrl || '').trim()) ? String(l.FonteUrl).trim().slice(0, 300) : '', FonteData: dataFonte_(l.FonteData) };
     }).filter(function (l) { return l.CodigoFornecedor || l.Produto || l.CodigoProduto; });
     if (linhas.length) acrescentar_('Aplicacoes', linhas);
     cat.Linhas = String(num_(cat.Linhas) + linhas.length);
@@ -753,6 +784,12 @@ function enviarCatalogo_(p, u) {
     if (p.ultimo) log_(u.Login, 'CATALOGO_ENVIADO', cat.Fornecedor + ' – ' + cat.Nome + ' – ' + cat.Linhas + ' linha(s)');
     return { ok: true, catalogo: limpa_(cat) };
   } finally { lock.releaseLock(); }
+}
+/** Data da informação: aceita aaaa-mm-dd ou dd/mm/aaaa; outra coisa fica em branco. */
+function dataFonte_(v) {
+  const s = String(v || '').trim();
+  const i = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (i) return i[0];
+  const b = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return b ? b[3] + '-' + ('0' + b[2]).slice(-2) + '-' + ('0' + b[1]).slice(-2) : '';
 }
 function removerAplicacoes_(ids) {
   const sh = aba_('Aplicacoes'), n = sh.getLastRow();
