@@ -17,7 +17,7 @@ function saldosPosto_(posto) {
   const r = { em: '', fonte: 'Troca de Óleo', itens: {} };
   ler_('Produtos').forEach(function (p) { if (p.Posto !== posto) return; r.itens[p.Codigo] = num_(p.Estoque); if (p.AtualizadoEm > r.em) r.em = p.AtualizadoEm; });
   if (ligado_('ESTOQUE_PARCIAIS')) {
-    try { const u = saldosParciais_(postoCfg_(posto).CodigoPosto); if (u && u.em > r.em) { Object.keys(r.itens).forEach(function (c) { r.itens[c] = u.itens[c] === undefined ? 0 : u.itens[c]; }); Object.keys(u.itens).forEach(function (c) { r.itens[c] = u.itens[c]; }); r.em = u.em; r.fonte = 'Parciais'; } } catch (e) {}
+    try { const u = saldosParciais_(postoCfg_(posto).CodigoPosto); if (u && u.em >= r.em) { Object.keys(r.itens).forEach(function (c) { r.itens[c] = u.itens[c] === undefined ? 0 : u.itens[c]; }); Object.keys(u.itens).forEach(function (c) { r.itens[c] = u.itens[c]; }); r.em = u.em; r.fonte = 'Parciais'; } } catch (e) {}
   }
   try { cache.put(ch, JSON.stringify(r), 300); } catch (e) {}
   return r;
@@ -67,7 +67,48 @@ function baixaParciais_(o, u, nova) {
 }
 function saldosPostoAcao_(p, u) {
   if (!postoOk_(u, p.posto)) return { erro: 'Sem acesso a este posto.' };
-  const s = saldosPosto_(String(p.posto)); return { ok: true, em: s.em, fonte: s.fonte, itens: s.itens };
+  const s = saldosPosto_(String(p.posto)); let novos = false;
+  if (s.fonte === 'Parciais') try { novos = produtosDoParciais_(String(p.posto), s.em); } catch (e) { log_(u.Login, 'PRODUTOS_PARCIAIS_ERRO', String(e.message || e)); }
+  return { ok: true, em: s.em, fonte: s.fonte, itens: s.itens, produtosNovos: novos };
+}
+/* 1.18.1 – O cadastro de produtos segue o último relatório de estoque enviado no Parciais (base única, José 27/12): nome, grupo, preço de venda,
+ * saldo e produto novo. Roda uma vez por relatório. Produto que não veio nele = saldo zero (o B2Click só traz quem tem saldo). Barras daqui não são trocadas.
+ * Liga/desliga em Configurações: PRODUTOS_PARCIAIS. */
+function produtosDoParciais_(posto, em) {
+  if (!ligado_('PRODUTOS_PARCIAIS') || !em) return false;
+  const pr = PropertiesService.getScriptProperties(), ch = 'PARC_PROD_' + posto; if (pr.getProperty(ch) === em) return false;
+  const cod = codParciais_(posto), sd = saldosParciais_(cod); if (!cod || !sd || sd.em !== em) return false;
+  const t = luLinhasParciais_('EstoqueRel'), c = {}; t.cab.forEach(function (n, i) { c[n] = i; });
+  const g = function (r, n) { return c[n] === undefined ? '' : txt_(r[c[n]]).trim(); }, rel = {};
+  t.rows.forEach(function (r) { if (g(r, 'Posto') === cod && g(r, 'Codigo')) rel[g(r, 'Codigo')] = r; });
+  const lock = travar_(8000);
+  try {
+    if (pr.getProperty(ch) === em) return false;
+    const sh = aba_('Produtos'), h = cab_(sh), ix = {}; h.forEach(function (x, j) { ix[x] = j; });
+    const n0 = sh.getLastRow(), v = n0 > 1 ? sh.getRange(2, 1, n0 - 1, h.length).getValues().map(function (r) { return r.map(txt_); }) : [], tem = {};
+    let novos = 0, precos = 0;
+    v.forEach(function (row) {
+      if (row[ix.Posto] !== posto) return; const k = row[ix.Codigo]; tem[k] = 1; if (row[ix.AtualizadoEm] > em) return;
+      const r = rel[k]; if (!row[ix.PrecoEm]) row[ix.PrecoEm] = row[ix.AtualizadoEm];
+      if (r) { precos += dados(row, r); row[ix.Estoque] = String(sd.itens[k]); } else row[ix.Estoque] = '0';
+      row[ix.AtualizadoEm] = em;
+    });
+    Object.keys(rel).forEach(function (k) {
+      if (tem[k]) return; const row = h.map(function () { return ''; }), r = rel[k];
+      row[ix.Posto] = posto; row[ix.Codigo] = k; row[ix.Barras] = cel_(g(r, 'Barras')); dados(row, r); row[ix.Estoque] = String(sd.itens[k]); row[ix.AtualizadoEm] = em; v.push(row); novos++;
+    });
+    const falta = v.length + 1 - sh.getMaxRows(); if (falta > 0) sh.insertRowsAfter(sh.getMaxRows(), falta + 200);
+    if (v.length) sh.getRange(2, 1, v.length, h.length).setNumberFormat('@').setValues(v);
+    suja_('Produtos'); pr.setProperty(ch, em); CacheService.getScriptCache().remove('SALDOS_' + posto);
+    log_('Parciais', 'PRODUTOS_PARCIAIS', posto + ' relatório ' + em + ': ' + Object.keys(rel).length + ' produtos, ' + novos + ' novos, ' + precos + ' preços mudaram');
+    return true;
+    function dados(row, r) {
+      if (g(r, 'Nome')) row[ix.Nome] = cel_(g(r, 'Nome')); if (g(r, 'Setor')) row[ix.Grupo] = cel_(g(r, 'Setor')); if (g(r, 'Grupo')) row[ix.Categoria] = cel_(g(r, 'Grupo')); if (!row[ix.Barras]) row[ix.Barras] = cel_(g(r, 'Barras'));
+      const novo = num_(g(r, 'Preco')), velho = num_(row[ix.PrecoVenda]); if (!(novo > 0)) return 0;
+      if (row[ix.PrecoPrazo] !== '' && num_(row[ix.PrecoPrazo]) === velho) row[ix.PrecoPrazo] = String(novo);   // a prazo igual ao à vista continua igual
+      row[ix.PrecoVenda] = String(novo); row[ix.PrecoEm] = em; return Math.abs(novo - velho) > 0.004 ? 1 : 0;
+    }
+  } finally { lock.releaseLock(); }
 }
 
 /** itens: [{tipo:'CONSULTA'|'PEDIDO', codigo, nome, fornecedor, qtd, veiculo}] */

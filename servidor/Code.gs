@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.18.0';   // 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
+const VERSAO = '1.19.0';   // 1.19.0: mensagens prontas de lembrete e pós-venda e edição por cliente. 1.18.1: nome, preço, saldo e produto novo vêm sozinhos do relatório do Parciais (Procura.gs). 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -43,7 +43,7 @@ const GERAL = {
   COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0', DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg',
   DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM', IMPORT_MAPA: '',
   TREINO_LIGADO: 'SIM', TREINO_CODIGOS: '',
-  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', PRODUTOS_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
   BARRAS_QTD: 'SIM', CATALOGO_LOCAL: 'SIM', CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 function geral_() { const g = {}; Object.keys(GERAL).forEach(function (k) { g[k] = cfg_(k, GERAL[k]); }); return g; }
@@ -100,7 +100,7 @@ function rotear_(p) {
     salvarOS: [salvarOS_, 'os_editar'], listarOS: [listarOS_, 'ver'], obterOS: [obterOS_, 'ver'], excluirOS: [excluirOS_, 'os_excluir'], restaurarOS: [restaurarOS_, 'os_excluir'], anexarCupom: [anexarCupom_, 'cupom'], catalogos: [catalogos_, 'ver'], buscarAplicacoes: [buscarAplicacoesPosto_, 'ver'], catalogoBase: [catalogoBase_, 'ver'], enviarCatalogo: [enviarCatalogo_, 'catalogo'], excluirCatalogo: [excluirCatalogo_, 'catalogo'], acharOSCupom: [acharOSCupom_, 'cupom'], marcarLancada: [marcarLancada_, 'os_fechar'],
     enviarEmail: [enviarEmail_, 'enviar'],
     extrato: [extrato_, 'extrato'],
-    lembretes: [lembretes_, 'lembretes'], atualizarLembrete: [atualizarLembrete_, 'lembretes'], gerarLembretes: [gerarLembretesAgora_, 'lembretes'],
+    lembretes: [lembretes_, 'lembretes'], salvarMensagens: [salvarMensagens_, 'gestao'], atualizarLembrete: [atualizarLembrete_, 'lembretes'], gerarLembretes: [gerarLembretesAgora_, 'lembretes'],
     dashboard: [dashboard_, 'dashboard'], gestaoTroca: [gestaoTroca_, 'ver'],
     importarProdutos: [importarProdutos_, 'importar'], salvarMapaImport: [salvarMapaImport_, 'importar'], ajustarEstoque: [ajustarEstoque_, 'ajustar_estoque'], editarPreco: [editarPreco_, 'editar_preco'], salvarCombustiveis: [salvarCombustiveis_, 'editar_preco'], produtosPosto: [produtosPosto_, 'ver'],
     estoqueLotes: [estoqueLotes_, 'ver_compra'], estoqueHistorico: [estoqueHistorico_, 'ver_compra'], estoqueMov: [estoqueMov_, 'ver_compra'],
@@ -1009,7 +1009,37 @@ function lembretes_(p, u) {
     return { ok: true, contagem: c, total: l.length };
   }
   l.sort(function (a, b) { return a.CriadoEm < b.CriadoEm ? 1 : -1; });
-  return { ok: true, lista: l.slice(0, 300).map(limpa_) };
+  return { ok: true, lista: l.slice(0, 300).map(limpa_), mensagens: mensagensPosto_(p.posto) };
+}
+/* 1.19.0 – MENSAGENS PRONTAS (por posto). Guardadas na Config, chave MSGS_<posto>; a escolhida como padrão também vai para a coluna do posto (MsgTroca,
+ * MsgAniversario, MsgPosVenda), que é a usada ao gerar os lembretes. */
+const MSG_COL = { TROCA: 'MsgTroca', ANIVERSARIO: 'MsgAniversario', POSVENDA: 'MsgPosVenda' }, MSG_BASE = { TROCA: 'troca', ANIVERSARIO: 'aniversario', POSVENDA: 'posvenda' };
+const MSG_EXTRAS = { POSVENDA: [['Ficou tudo certo?', 'Olá, {nome}! Aqui é do {posto}. Passando para saber se ficou tudo certo com o veículo {placa} depois da troca de óleo do dia {data}. Se precisar de algo, é só responder esta mensagem.'],
+  ['Agradecimento', 'Olá, {nome}! Obrigado por cuidar do seu veículo {placa} com a gente. Conte sempre com a equipe do {posto}!']], TROCA: [], ANIVERSARIO: [] };
+function mensagensPosto_(posto) {
+  const g = parse_(cfg_('MSGS_' + posto, ''), {}) || {}, pc = postoCfg_(posto), r = {};
+  Object.keys(MSG_COL).forEach(function (t) {
+    const atual = pc[MSG_COL[t]] || MSG[MSG_BASE[t]]; let l = Array.isArray(g[t]) ? g[t] : [{ nome: 'Padrão do app', texto: MSG[MSG_BASE[t]] }].concat(MSG_EXTRAS[t].map(function (x) { return { nome: x[0], texto: x[1] }; }));
+    if (!l.some(function (m) { return m.texto === atual; })) l = [{ nome: 'Mensagem atual', texto: atual }].concat(l);
+    let achou = false; r[t] = l.map(function (m) { const pd = !achou && m.texto === atual; if (pd) achou = true; return { nome: m.nome, texto: m.texto, padrao: pd }; });
+  });
+  return r;
+}
+/** p: { posto, tipo, lista:[{nome,texto,padrao}], aplicar:[{id,msg}] } – aplicar = lembretes pendentes ainda não enviados que passam a usar a nova padrão. */
+function salvarMensagens_(p, u) {
+  if (!postoOk_(u, p.posto) || !MSG_COL[p.tipo]) return { erro: 'Posto não liberado.' };
+  const l = (p.lista || []).slice(0, 20).map(function (m) { return { nome: String(m.nome || '').trim().slice(0, 60), texto: String(m.texto || '').trim().slice(0, 1500), padrao: !!m.padrao }; }).filter(function (m) { return m.nome && m.texto; });
+  const pd = l.filter(function (m) { return m.padrao; })[0]; if (!pd) return { erro: 'Escolha qual mensagem é a padrão.' };
+  const lock = travar_();
+  try {
+    const g = parse_(cfg_('MSGS_' + p.posto, ''), {}) || {}; g[p.tipo] = l.map(function (m) { return { nome: m.nome, texto: m.texto }; });
+    setCfg_('MSGS_' + p.posto, JSON.stringify(g), 'Mensagens prontas (lembretes e pós-venda)');
+    const reg = ler_('Postos').filter(function (x) { return x.Codigo === p.posto; })[0]; reg[MSG_COL[p.tipo]] = pd.texto; reg.AtualizadoEm = agora_(); reg.AtualizadoPor = u.Login; gravar_('Postos', reg);
+    const novo = {}; (p.aplicar || []).slice(0, 300).forEach(function (x) { if (String(x.msg || '').trim()) novo[x.id] = String(x.msg).trim().slice(0, 1500); }); let n = 0;
+    if (Object.keys(novo).length) ler_('Lembretes').forEach(function (x) { if (!novo[x.Id] || x.Posto !== p.posto || x.Tipo !== p.tipo || x.Status !== 'PENDENTE' || x.WhatsStatus === 'ENVIADO') return; x.Mensagem = novo[x.Id]; x.AtualizadoEm = agora_(); x.AtualizadoPor = u.Login; gravar_('Lembretes', x); n++; });
+    log_(u.Login, 'MENSAGENS_SALVAR', p.posto + ' ' + p.tipo + ': ' + l.length + ' prontas, padrão "' + pd.nome + '", aplicada em ' + n);
+    return { ok: true, mensagens: mensagensPosto_(p.posto), aplicadas: n };
+  } finally { lock.releaseLock(); }
 }
 function atualizarLembrete_(p, u) {
   const lock = travar_();
@@ -1017,6 +1047,7 @@ function atualizarLembrete_(p, u) {
     const l = ler_('Lembretes').filter(function (x) { return x.Id === p.id; })[0];
     if (!l || !postoOk_(u, l.Posto)) return { erro: 'Lembrete não encontrado.' };
     ['WhatsStatus', 'Status', 'Resultado', 'Nota', 'Obs'].forEach(function (k) { if (p[k] !== undefined) l[k] = String(p[k]); });
+    if (p.Mensagem !== undefined) { const t = String(p.Mensagem).trim().slice(0, 1500); if (!t) return { erro: 'A mensagem está vazia.' }; if (l.Status !== 'CONCLUIDO') l.Mensagem = t; }
     l.AtualizadoEm = agora_(); l.AtualizadoPor = u.Login;
     gravar_('Lembretes', l);
     return { ok: true, lembrete: limpa_(l) };
