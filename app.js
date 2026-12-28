@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.20.0';
+const VERSAO_APP = '1.20.1';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
@@ -2138,7 +2138,7 @@ async function telaUsuarios() {
   V('<p class="vazio">Carregando usuários…</p>');
   const j = await api('usuarios');
   if (j.erro) throw new Error(j.erro);
-  V(`<div class="cab"><h1>Usuários</h1><button class="btn btn-oleo" id="uNovo">Novo usuário</button></div>
+  V(`<div class="aviso">👥 <b>Quem entra na Troca de Óleo agora se define no Parciais</b> (Ajustes › Central de usuários): acesso, perfil e senha. <a href="../parciais-venda/#ajustes">Abrir a central</a></div><div class="cab"><h1>Usuários</h1><button class="btn btn-oleo" id="uNovo">Novo usuário</button></div>
     <div class="bloco"><ul class="lista">${j.lista.map((u, i) => `<li><button class="linha-btn" data-u="${i}"><span class="cresce"><span class="tit">${esc(u.Nome)} <span class="suave">(${esc(u.Login)})</span></span><span class="sub">${u.NomePosto ? esc(u.NomePosto) + ' – ' : ''}${esc(PERFIS_NOME[u.Perfil] || u.Perfil)} – ${u.Postos === 'TODOS' ? 'todos os postos' : esc(u.Postos)}${u.UltimoAcesso ? ' – último acesso ' + dataBR(u.UltimoAcesso) : ''}</span></span>${u.Ativo === 'SIM' ? '' : '<span class="selo alerta">inativo</span>'}</button></li>`).join('')}</ul></div>
     <div class="bloco peq"><p><b>Trocador de óleo:</b> consulta preço de venda, estoque e produtos; cadastra cliente, placa, modelo e ficha; abre O.S.</p><p><b>Caixa:</b> tudo do trocador, mais fechar, editar, excluir, imprimir e enviar O.S., lembretes, pós-venda e extrato.</p><p><b>Importação de estoque:</b> importa produtos, preços e estoque.</p><p><b>Gerente:</b> tudo do caixa, mais o painel e o preço de compra.</p><p><b>Administrador:</b> tudo, inclusive usuários e configurações.</p></div>`);
   $('#uNovo').onclick = () => formUsuario(null);
@@ -3059,7 +3059,7 @@ async function telaEstoque(arg = {}) {
 const EMBUTIDO = window.self !== window.top;
 const PAR = new URLSearchParams(location.search);
 const aoPainel = m => { if (EMBUTIDO) try { window.parent.postMessage(m, location.origin); } catch (e) { } };
-window.CREDITO_DENTRO = true; window.APP_DATA = '27/12/2026';   // data desta versão: mudar junto com VERSAO_APP
+window.CREDITO_DENTRO = true; window.APP_DATA = '28/12/2026';   // data desta versão: mudar junto com VERSAO_APP
 //   // "Desenvolvido por J.Magno" aparece também na janela do Banho e do Parciais
 if (EMBUTIDO) { document.documentElement.classList.add('embutido'); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !MODAIS.length) aoPainel({ pich: 'minimizar' }); }, true); }
 const painelMinimizado = () => { try { const j = EMBUTIDO && window.parent.document.getElementById('jan'); return !!j && !j.classList.contains('aberta'); } catch (e) { return false; } };
