@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.20.2';
+const VERSAO_APP = '1.21.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
@@ -561,7 +561,7 @@ async function painelInicio() {
 
 /* ============ CLIENTES ============ */
 function telaClientes() {
-  V(`<div class="cab"><h1>Clientes</h1>${pode('cadastro') ? '<button class="btn btn-oleo" id="cNovo">Novo cliente</button>' : ''}</div>
+  V(`<div class="cab"><h1>Clientes</h1><div class="botoes">${pode('dashboard') ? '<button class="btn" id="cLis">📄 Subir lista do B2Click</button>' : ''}${pode('cadastro') ? '<button class="btn btn-oleo" id="cNovo">Novo cliente</button>' : ''}</div></div>
     <input type="search" id="cq" placeholder="Nome, código B2Click, CPF/CNPJ, telefone ou placa" autocomplete="off">
     <div class="bloco" style="margin-top:.8rem"><ul class="lista" id="cLista"></ul></div>`);
   const lista = () => {
@@ -574,7 +574,18 @@ function telaClientes() {
   };
   $('#cq').oninput = debounce(lista, 150);
   if ($('#cNovo')) $('#cNovo').onclick = () => ir('cliente-form', {});
+  if ($('#cLis')) $('#cLis').onclick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,.xls,.csv'; i.onchange = () => i.files[0] && ocupado(null, () => subirClientes(i.files[0])); i.click(); };
   lista();
+}
+/** 1.21.0: lista de clientes do B2Click (Excel ou CSV). Só código e nome; o leitor é o mesmo do Parciais. */
+async function subirClientes(arq) {
+  await carregarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); if (!window.CLIENTES_B2) await carregarScript('../parciais-venda/clientes-b2.js?v=1.0.0');
+  const wb = window.XLSX.read(await arq.arrayBuffer(), { type: 'array' }), R = CLIENTES_B2.ler(window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: true }));
+  if (!R) throw new Error('Não achei as colunas de código e nome do cliente. Use o relatório de clientes do B2Click em Excel.');
+  const cp = String((postoAtual() || {}).CodigoPosto || ''), emp = (R.empresas.find(x => x.e === cp) || R.empresas[0]).e, L = CLIENTES_B2.de(R, emp);
+  const ok = await confirmar(`${L.length} cliente(s) no arquivo${emp ? ', empresa ' + emp : ''}. Entram só o código e o nome. Quem já está cadastrado não muda.`, 'Subir a lista'); if (!ok) return;
+  const j = await api('importarClientes', { lista: L }); if (j.erro) throw new Error(j.msg || j.erro);
+  toast(j.msg); await sincronizar(true); ir('clientes');
 }
 function cartaoVeiculo(v) {
   const m = D.mod[v.ModeloId], f = fichaDoVeiculo(v);
