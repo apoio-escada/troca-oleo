@@ -3,11 +3,11 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.21.0';
+const VERSAO_APP = '1.22.0';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
-  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', PRODUTOS_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', PRODUTOS_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM', IMPRESSAO_REDE: 'SIM',
   BARRAS_QTD: 'SIM', CATALOGO_LOCAL: 'SIM', CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 const TIPOS_VEIC = ['Carro', 'SUV', 'Picape', 'Van/Utilitário', 'Caminhão', 'Carreta/Cavalo mecânico', 'Ônibus', 'Micro-ônibus', 'Moto', 'Máquina/Trator', 'Outro'];
@@ -538,8 +538,12 @@ async function painelInicio() {
   const el = $('#ini');
   const partes = [];
   const ag = S.agente;
-  partes.push(`<div class="bloco"><h3>Impressoras do posto</h3>${ag && ag.agentes && ag.agentes.length ? ag.agentes.map(a => `<p class="status-agente ${a.online ? 'on' : 'off'} peq" style="margin:.2rem 0">${esc(a.nome)} (${esc(a.destinos.join(' e '))}): ${a.online ? 'ligado' : 'desligado'}</p>`).join('') : `<p class="status-agente off peq">Nenhum agente impressor instalado neste posto</p>`}<p class="suave peq">Dados do aparelho: ${D.ts ? 'atualizados em ' + esc(dataBR(D.ts) + ' ' + D.ts.slice(11, 16)) : 'ainda não baixados'} – ${D.clientes.length} clientes, ${D.produtos.length} produtos.</p></div>`);
+  partes.push(`<div class="bloco"><h3>Impressoras do posto</h3>${redeLigada() ? '<div id="iniImp"><p class="suave peq">Procurando os computadores…</p></div>' : ag && ag.agentes && ag.agentes.length ? ag.agentes.map(a => `<p class="status-agente ${a.online ? 'on' : 'off'} peq" style="margin:.2rem 0">${esc(a.nome)} (${esc(a.destinos.join(' e '))}): ${a.online ? 'ligado' : 'desligado'}</p>`).join('') : `<p class="status-agente off peq">Nenhum agente impressor instalado neste posto</p>`}<p class="suave peq">Dados do aparelho: ${D.ts ? 'atualizados em ' + esc(dataBR(D.ts) + ' ' + D.ts.slice(11, 16)) : 'ainda não baixados'} – ${D.clientes.length} clientes, ${D.produtos.length} produtos.</p></div>`);
   el.innerHTML = '<div id="iniOS"></div><div id="iniLem"></div><div id="iniEst"></div>' + partes.join('');
+  if (redeLigada()) redeLista().then(({ l, erro }) => {
+    if (!$('#iniImp')) return;
+    $('#iniImp').innerHTML = (erro ? `<p class="erro-campo peq">${esc(erro)}</p>` : '') + (l.map(a => `<p class="status-agente ${a.ligado ? 'on' : 'off'} peq" style="margin:.2rem 0">${esc(a.nome)}${a.aqui ? ' (este computador)' : ''}: ${a.ligado ? esc(a.imps.join(', ') || 'sem impressora') : 'desligado'}</p>`).join('') || (erro ? '' : '<p class="suave peq">Nenhum computador com agente impressor ligado.</p>'));
+  }).catch(() => {});
   if (pode('ver_compra')) api('estoqueLotes', { limite: 1 }).then(j => {
     const l = j.lista && j.lista[0];
     if (!l || !$('#iniEst')) return;
@@ -1741,7 +1745,80 @@ function impressaoPadrao(posto) {
   if (v === 'pdf') return { onde: 'pdf', agente: '', fmt: 'A4' };
   return { onde: 'agente', agente: v.startsWith('agente:') ? v.slice(7) : '', fmt };
 }
+/* 1.22.0: impressoras de todos os computadores do posto. A lista é a mesma do Banho (agente impressor); este computador imprime direto pela porta local. */
+const IMP = { url: '', em: 0, l: null, VIRTUAL: /print to pdf|xps|^fax$|onenote|rustdesk|anydesk/i, TERM: /t[ée]rmic|thermal|epson.*tm|tm-?t|bematech|elgin|daruma|sweda|mp-?\d{4}|pos-?\d{2}|80 ?mm|58 ?mm|receipt|cupom|tanca|diebold|gertec|jetway|control ?id|^caixa/i };
+const redeLigada = () => S.geral.IMPRESSAO_REDE !== 'NAO' && !CFG.DEMO;
+const papelDe = (n, pc) => (ls('to_papel') || {})[pc + '|' + n] || (IMP.TERM.test(n) ? '80mm' : 'A4');   // papel escolhido à mão fica guardado neste aparelho
+const nomePapel = f => f === 'A4' ? 'A4' : 'cupom 80 mm';
+function painelBanho() { try { return window.parent !== window && window.parent.banhoImpressoras || null; } catch (e) { return null; } }
+async function redeServidor(acao, dados = {}) {
+  if (!IMP.url) IMP.url = ((await (await fetch('../resgate-banho/config.js', { cache: 'no-store' })).text()).match(/https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec/) || [])[0] || '';
+  if (!IMP.url) throw new Error('Não achei a lista de impressoras do posto.');
+  let j; try { j = await (await fetch(IMP.url, { method: 'POST', body: JSON.stringify({ acao, tok: S.token, de: 'troca', ...dados }) })).json(); } catch (e) { throw new Error('A lista de impressoras não respondeu. Tente de novo.'); }
+  if (!j.ok) throw new Error(j.erro || 'Não imprimiu.');
+  return j;
+}
+async function agenteDaqui() {
+  if (/Android|iPhone|iPad/i.test(navigator.userAgent)) return null;
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 2500);
+  try { const j = await (await fetch('http://127.0.0.1:17890/info', { signal: c.signal })).json(); return j && j.ok ? j : null; } catch (e) { return null; } finally { clearTimeout(t); }
+}
+const nomesImp = l => (l || []).map(i => typeof i === 'string' ? i : i.nome || i.Name || '').filter(n => n && !IMP.VIRTUAL.test(n));
+/** Computadores com as impressoras de verdade: o daqui primeiro, depois os ligados. Agente 1.0 (nome repetido do mesmo computador) fica fora. */
+async function redeLista(nova) {
+  if (!nova && IMP.l && Date.now() - IMP.em < 60000) return IMP.l;
+  const pai = painelBanho(); let erro = '';
+  const [aqui, ags] = await Promise.all([agenteDaqui(), (pai ? pai.lista() : redeServidor('soma_impressoras').then(j => j.agentes || [])).catch(e => { erro = e.message; return []; })]);
+  const l = ags.filter(a => !/^1\.0\./.test(a.versao || '') && !(aqui && a.nome === aqui.nome)).map(a => ({ nome: a.nome, ligado: a.ligado !== false, pronto: maiorVersao(a.versao, '1.5.0'), imps: nomesImp(a.lista) })).sort((a, b) => b.ligado - a.ligado || a.nome.localeCompare(b.nome));
+  if (aqui) l.unshift({ nome: aqui.nome, aqui: true, ligado: true, pronto: true, imps: nomesImp(aqui.impressoras) });
+  IMP.l = { l, erro }; IMP.em = Date.now(); return IMP.l;
+}
+const maiorVersao = (v, m) => { const a = String(v || '').split('.').map(Number), b = m.split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); return true; };
+async function imprimirRede(html, fmt, pc, imp, titulo) {
+  let alt = 0; if (fmt === '80mm') alt = await medirAltura(html);
+  const { l } = await redeLista(), x = l.find(a => a.nome === pc), d = { html, formato: fmt, alturaMm: alt, titulo, app: 'TROCA', impressora: imp };
+  if (x && x.aqui) {
+    let j; try { j = await (await fetch('http://127.0.0.1:17890/imprimir', { method: 'POST', body: JSON.stringify(d) })).json(); } catch (e) { IMP.em = 0; throw new Error('O agente impressor deste computador não respondeu. Escolha outra impressora.'); }
+    if (!j.ok) throw new Error('A impressora não aceitou: ' + (j.erro || 'erro') + '.');
+  } else { const pai = painelBanho(); d.agente = pc; await (pai ? pai.imprimir(d) : redeServidor('soma_imprimir', d)); }
+  toast(`Enviado para ${imp} em ${pc}.`);
+}
+/** Impressora já escolhida: a última deste aparelho; sem ela, a padrão do posto. */
+function impEscolhida() {
+  const u = ls('to_impressora'); if (u && u.pc) return u;
+  const v = String(postoAtual().ImpressaoPadrao || ''); if (!v.startsWith('rede:')) return null;
+  const [pc, ...i] = v.slice(5).split('|'); return { pc, imp: i.join('|') };
+}
+function menuRede(gerar, titulo) {
+  return new Promise((res, rej) => {
+    let feito = false, L = null, papel = '';
+    const m = abrirModal('Imprimir', '<p class="suave">Procurando as impressoras do posto…</p>', { aoFechar: () => { if (!feito) res(); } });
+    const vai = async (b, f) => { if (feito) return; $$('button', m.corpo).forEach(x => { x.disabled = true; }); const t = b.innerHTML; b.textContent = 'Enviando…'; try { await f(); feito = true; m.fechar(); res(); } catch (e) { b.innerHTML = t; $$('button', m.corpo).forEach(x => { x.disabled = false; }); toast(e.message, 'erro'); } };
+    const botao = (a, n, forte) => `<button class="btn ${forte ? 'btn-oleo' : ''}" data-pc="${esc(a.nome)}" data-imp="${esc(n)}" style="justify-content:space-between;width:100%;text-align:left"><span>🖨 ${esc(n)}${forte ? `<br><span class="peq">${a.aqui ? 'neste computador' : 'em ' + esc(a.nome)}</span>` : ''}</span><span class="peq">${nomePapel(papel || papelDe(n, a.nome))}</span></button>`;
+    const des = () => {
+      if (m.fechado) return;
+      const u = impEscolhida(), ua = u && L.l.find(a => a.nome === u.pc && a.ligado && a.pronto && a.imps.includes(u.imp)), velhos = ((S.agente && S.agente.agentes) || []).filter(a => a.online && !L.l.some(x => x.nome === a.nome));
+      m.corpo.innerHTML = `<div style="display:flex;flex-direction:column;gap:.45rem">
+        ${ua ? botao(ua, u.imp, true) : u ? `<p class="suave peq">A última impressora usada (${esc(u.imp)} em ${esc(u.pc)}) não está disponível agora.</p>` : ''}
+        <div class="abas" role="group" aria-label="Papel" style="margin:.3rem 0">${[['', 'Papel automático'], ['80mm', '80 mm'], ['A4', 'A4']].map(([k, t]) => `<button data-papel="${k}" class="${papel === k ? 'ativo' : ''}" aria-pressed="${papel === k}">${t}</button>`).join('')}</div>
+        ${L.erro ? `<p class="erro-campo peq">${esc(L.erro)}</p>` : ''}
+        ${L.l.map(a => `<h3 class="status-agente ${a.ligado ? 'on' : 'off'}" style="margin:.7rem 0 0">${esc(a.nome)}${a.aqui ? ' <span class="suave peq">este computador</span>' : ''}</h3>${!a.ligado ? '<p class="suave peq">Desligado agora.</p>' : !a.pronto ? '<p class="suave peq">O agente impressor deste computador está se atualizando. Aparece aqui em até meia hora.</p>' : a.imps.map(n => ua && a === ua && n === u.imp ? '' : botao(a, n)).join('') || (ua === a ? '' : '<p class="suave peq">Sem impressora instalada.</p>')}`).join('')}
+        ${velhos.length ? `<h3 style="margin:.7rem 0 0">Agente antigo da Troca</h3>${velhos.map(a => a.destinos.map(f => `<button class="btn" data-velho="${esc(a.nome)}" data-fmt="${f}" style="justify-content:space-between;width:100%"><span>🖨 ${esc(a.nome)}</span><span class="peq">${nomePapel(f)}</span></button>`).join('')).join('')}` : ''}
+        <h3 style="margin:.7rem 0 0">Sem agente impressor</h3>
+        <button class="btn" data-onde="aqui" style="justify-content:flex-start">📱 Janela de impressão deste aparelho</button><button class="btn" data-onde="pdf" style="justify-content:flex-start">📄 Gerar PDF para enviar</button>
+        <button class="btn btn-peq" id="impNova" style="margin-top:.5rem">Procurar de novo</button></div>`;
+      $$('[data-papel]', m.corpo).forEach(b => { b.onclick = () => { papel = b.dataset.papel; des(); }; });
+      $$('[data-pc]', m.corpo).forEach(b => { b.onclick = () => vai(b, async () => { const f = papel || papelDe(b.dataset.imp, b.dataset.pc); await imprimirRede(gerar(f), f, b.dataset.pc, b.dataset.imp, titulo); ls('to_impressora', { pc: b.dataset.pc, imp: b.dataset.imp }); if (papel) ls('to_papel', { ...(ls('to_papel') || {}), [b.dataset.pc + '|' + b.dataset.imp]: papel }); }); });
+      $$('[data-velho]', m.corpo).forEach(b => { b.onclick = () => vai(b, () => imprimirDoc(gerar(b.dataset.fmt), b.dataset.fmt, 'agente', titulo, b.dataset.velho)); });
+      $$('[data-onde]', m.corpo).forEach(b => { b.onclick = () => { const f = b.dataset.onde === 'pdf' ? papel || 'A4' : papel || '80mm'; vai(b, () => imprimirDoc(gerar(f), f, b.dataset.onde, titulo)); }; });
+      $('#impNova', m.corpo).onclick = () => { m.corpo.innerHTML = '<p class="suave">Procurando as impressoras do posto…</p>'; busca(true); };
+    };
+    const busca = nova => redeLista(nova).then(x => { L = x; des(); }).catch(e => { feito = true; m.fechar(); rej(e); });
+    busca();
+  });
+}
 async function menuImprimir(gerar, titulo) {
+  if (redeLigada()) return menuRede(gerar, titulo);
   const ops = opcoesImpressao(), pad = impressaoPadrao();
   const ePad = o => o.onde === pad.onde && o.fmt === pad.fmt && (o.onde !== 'agente' || o.agente === pad.agente || (!pad.agente && ops.filter(x => x.onde === 'agente' && x.fmt === pad.fmt).indexOf(o) === 0));
   const btn = (o, i) => `<button class="btn ${ePad(o) ? 'btn-oleo' : ''}" data-valor="${i}" style="justify-content:flex-start">${o.onde === 'agente' ? `<span class="status-agente ${o.online ? 'on' : 'off'}" style="margin:0"></span>` : o.onde === 'pdf' ? '📄 ' : '📱 '}${esc(o.rot)}${o.onde === 'agente' && !o.online ? ' <span class="suave peq">(desligado)</span>' : ''}${ePad(o) ? ' <span class="peq">– padrão</span>' : ''}</button>`;
@@ -2187,7 +2264,7 @@ function formUsuario(u) {
 /* ============ CONFIGURAÇÕES ============ */
 async function telaConfig() {
   V('<p class="vazio">Carregando configurações…</p>');
-  let j = await api('config');
+  let [j] = await Promise.all([api('config'), redeLigada() ? redeLista().catch(() => null) : null]);
   if (j.erro) throw new Error(j.erro);
   const W = { postos: j.postos.map(p => ({ ...p })), geral: { ...j.geral }, sel: (j.postos[0] || {}).Codigo, mudou: false, verChave: false };
   const SEC = {
@@ -2203,7 +2280,8 @@ async function telaConfig() {
       const ags = ((j.agentes[p.Codigo] || {}).agentes || []).map(a => a.nome);
       if (v.startsWith('agente:') && !ags.includes(v.slice(7))) ags.push(v.slice(7));
       const ops = [['', 'Qualquer agente impressor ligado'], ...ags.map(n => ['agente:' + n, 'Agente: ' + n]), ['aqui', 'Neste aparelho (impressão do celular/computador)'], ['pdf', 'Gerar PDF para enviar']];
-      return `<div class="campo largo"><label>${esc(r)}</label><select data-cfg="${c}">${ops.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="suave peq">Fica destacado no botão Imprimir. Na hora, dá para escolher outro agente, o aparelho ou PDF.</span></div>`;
+      const rede = ((redeLigada() && IMP.l && IMP.l.l) || []).flatMap(a => a.imps.map(n => ['rede:' + a.nome + '|' + n, n + ' em ' + a.nome])); if (v.startsWith('rede:') && !rede.some(x => x[0] === v)) rede.push([v, v.slice(5).split('|').reverse().join(' em ')]); ops.splice(1, 0, ...rede);
+      return `<div class="campo largo"><label>${esc(r)}</label><select data-cfg="${c}">${ops.map(([k, n]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="suave peq">Fica destacado no botão Imprimir. Cada aparelho lembra a última impressora que usou. Na hora, dá para escolher outra, o aparelho ou PDF.</span></div>`;
     }
     if (t === 'area') return `<div class="campo largo"><label>${esc(r)}</label><textarea data-cfg="${c}" placeholder="${esc(PAD[c] || '')}">${esc(v)}</textarea></div>`;
     return `<div class="campo${/Webhook|Emails|Endereco|Caixas|Lideres/.test(c) ? ' largo' : ''}"><label>${esc(r)}</label><input type="text" data-cfg="${c}" value="${esc(c === 'CNPJ' ? fmtDoc(v) : v)}"${c === 'CNPJ' ? ' inputmode="numeric"' : ''}>${c === 'Endereco' && v ? `<a class="suave peq" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}">Ver no mapa</a>` : ''}</div>`;
@@ -2228,6 +2306,7 @@ async function telaConfig() {
         <div class="campo"><label>Guardar o catálogo no aparelho (busca na hora)</label><select data-g="CATALOGO_LOCAL"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_LOCAL === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo"><label>Trocador vê o ranking</label><select data-g="RANKING_TROCADOR">${[['SIM', 'Ligado, com valores'], ['SEMRS', 'Ligado, sem valores em R$'], ['NAO', 'Desligado']].map(([k, n]) => `<option value="${k}"${(W.geral.RANKING_TROCADOR || 'SIM') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="campo"><label>Ranking usa o relatório de comissão do Parciais</label><select data-g="RANKING_COMISSAO"><option value="SIM">Ligado</option><option value="NAO"${W.geral.RANKING_COMISSAO === 'NAO' ? ' selected' : ''}>Desligado (só O.S.)</option></select></div>
+        <div class="campo"><label>Imprimir em qualquer computador do posto</label><select data-g="IMPRESSAO_REDE"><option value="SIM">Ligado</option><option value="NAO"${W.geral.IMPRESSAO_REDE === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo"><label>Código de barras com a quantidade (2*789…)</label><select data-g="BARRAS_QTD"><option value="SIM">Ligado</option><option value="NAO"${W.geral.BARRAS_QTD === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo"><label>Mostrar fonte, data e link embaixo do filtro</label><select data-g="CATALOGO_FONTE"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_FONTE === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
         <div class="campo"><label>Botões para abrir o site do fornecedor</label><select data-g="CATALOGO_LINKS"><option value="SIM">Ligado</option><option value="NAO"${W.geral.CATALOGO_LINKS === 'NAO' ? ' selected' : ''}>Desligado</option></select></div>
