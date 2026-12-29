@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.21.0';   // 1.21.0 (29/12/2026): lista de clientes do B2Click (importarClientes). 1.20.0 (28/12/2026): acesso e perfil pela central de usuários do Parciais. 1.19.0: mensagens prontas de lembrete e pós-venda e edição por cliente. 1.18.1: nome, preço, saldo e produto novo vêm sozinhos do relatório do Parciais (Procura.gs). 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
+const VERSAO = '1.22.0';   // 1.22.0 (29/12/2026): impressoras de todos os computadores (IMPRESSAO_REDE, pela lista do Banho); agente escolhido na tela é respeitado. 1.21.0 (29/12/2026): lista de clientes do B2Click (importarClientes). 1.20.0 (28/12/2026): acesso e perfil pela central de usuários do Parciais. 1.19.0: mensagens prontas de lembrete e pós-venda e edição por cliente. 1.18.1: nome, preço, saldo e produto novo vêm sozinhos do relatório do Parciais (Procura.gs). 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -43,7 +43,7 @@ const GERAL = {
   COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0', DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg',
   DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM', IMPORT_MAPA: '',
   TREINO_LIGADO: 'SIM', TREINO_CODIGOS: '',
-  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', PRODUTOS_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM',
+  PROCURA_LIGADA: 'SIM', PROCURA_AUTO: 'SIM', PROCURA_DIAS: '30', PROCURA_MIN_CONSULTAS: '3', ESTOQUE_PARCIAIS: 'SIM', PRODUTOS_PARCIAIS: 'SIM', BAIXA_PARCIAIS: 'SIM', RANKING_TROCADOR: 'SIM', RANKING_COMISSAO: 'SIM', IMPRESSAO_REDE: 'SIM',
   BARRAS_QTD: 'SIM', CATALOGO_LOCAL: 'SIM', CATALOGO_FONTE: 'SIM', CATALOGO_LINKS: 'SIM', CATALOGO_SITES: 'Tecfil | https://catalogo.tecfil.com.br/\nWega | https://www.wegamotors.com/catalogo/\nLubrax (óleo por veículo) | https://www.lubrax.com.br/encontre-o-melhor-oleo'
 };
 function geral_() { const g = {}; Object.keys(GERAL).forEach(function (k) { g[k] = cfg_(k, GERAL[k]); }); return g; }
@@ -1481,7 +1481,7 @@ function pastaImpressoes_() {
 function imprimir_(p, u) {
   const g = { AGENTE_UNICO_URL: cfg_('AGENTE_UNICO_URL'), AGENTE_UNICO_CHAVE: cfg_('AGENTE_UNICO_CHAVE'), AGENTE_UNICO_POSTO: cfg_('AGENTE_UNICO_POSTO'), FORMATO: String(cfg_('AGENTE_UNICO_FORMATO') || 'A4').trim().toUpperCase(), IMPRESSORA: cfg_('AGENTE_UNICO_IMPRESSORA') || '', AGENTE: cfg_('AGENTE_UNICO_AGENTE') || '' };
   const fmtU = g.FORMATO === 'APP' ? (p.destino === 'A4' ? 'A4' : '80mm') : (g.FORMATO === '80MM' || g.FORMATO === '80' ? '80mm' : 'A4');
-  if (!g.AGENTE_UNICO_URL || !g.AGENTE_UNICO_CHAVE) return imprimirLocal_(p, u);
+  if (p.agente || !g.AGENTE_UNICO_URL || !g.AGENTE_UNICO_CHAVE) return imprimirLocal_(p, u);
   if (!postoOk_(u, p.posto)) return { erro: 'Sem acesso a este posto.' };
   if (!p.html) return { erro: 'Nada para imprimir.' };
   try {
