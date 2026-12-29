@@ -8,7 +8,7 @@
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.20.0';   // 1.20.0 (28/12/2026): acesso e perfil pela central de usuários do Parciais. 1.19.0: mensagens prontas de lembrete e pós-venda e edição por cliente. 1.18.1: nome, preço, saldo e produto novo vêm sozinhos do relatório do Parciais (Procura.gs). 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
+const VERSAO = '1.21.0';   // 1.21.0 (29/12/2026): lista de clientes do B2Click (importarClientes). 1.20.0 (28/12/2026): acesso e perfil pela central de usuários do Parciais. 1.19.0: mensagens prontas de lembrete e pós-venda e edição por cliente. 1.18.1: nome, preço, saldo e produto novo vêm sozinhos do relatório do Parciais (Procura.gs). 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -94,7 +94,7 @@ function rotear_(p) {
   const mapa = {
     sair: [sair_], trocarSenha: [trocarSenha_], quemSou: [quemSou_],
     sync: [sync_, 'ver'],
-    salvarCliente: [salvarCliente_, 'cadastro'], unificarClientes: [unificarClientes_, 'unificar'],
+    salvarCliente: [salvarCliente_, 'cadastro'], importarClientes: [importarClientes_, 'dashboard'], unificarClientes: [unificarClientes_, 'unificar'],
     salvarVeiculo: [salvarVeiculo_, 'cadastro'],
     salvarModelo: [salvarModelo_, 'cadastro'], unificarModelos: [unificarModelos_, 'unificar'],
     salvarOS: [salvarOS_, 'os_editar'], listarOS: [listarOS_, 'ver'], obterOS: [obterOS_, 'ver'], excluirOS: [excluirOS_, 'os_excluir'], restaurarOS: [restaurarOS_, 'os_excluir'], anexarCupom: [anexarCupom_, 'cupom'], catalogos: [catalogos_, 'ver'], buscarAplicacoes: [buscarAplicacoesPosto_, 'ver'], catalogoBase: [catalogoBase_, 'ver'], enviarCatalogo: [enviarCatalogo_, 'catalogo'], excluirCatalogo: [excluirCatalogo_, 'catalogo'], acharOSCupom: [acharOSCupom_, 'cupom'], marcarLancada: [marcarLancada_, 'os_fechar'],
@@ -473,6 +473,28 @@ function produtosRede_(posto, verCompra) {
 }
 
 /* =================== CLIENTES E VEÍCULOS =================== */
+/** 1.21.0: lista de clientes do B2Click (só código e nome). Quem já existe com o mesmo código não muda; cadastro sem código e com o mesmo nome ganha o código. */
+function importarClientes_(p, u) {
+  const v = {}, lista = (p.lista || []).slice(0, 3000).map(function (x) { return { Codigo: String(x.Codigo || '').trim().slice(0, 20), Nome: String(x.Nome || '').replace(/\s+/g, ' ').trim().slice(0, 120) }; })
+    .filter(function (x) { return /^\d+$/.test(x.Codigo) && x.Nome && !v[x.Codigo] && (v[x.Codigo] = 1); });
+  if (!lista.length) return { erro: 'Nenhum cliente com código e nome.' };
+  const lock = travar_();
+  try {
+    const nz = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim(); };
+    const cod = {}, nome = {}; ler_('Clientes').forEach(function (c) { if (c.Status !== 'ATIVO') return; if (c.Codigo) cod[String(c.Codigo).trim()] = c; else { const k = nz(c.Nome); nome[k] = k in nome ? null : c; } });
+    const novos = [], ag = agora_(); let ja = 0, lig = 0;
+    lista.forEach(function (x) {
+      if (cod[x.Codigo]) { ja++; return; }
+      const c = nome[nz(x.Nome)];
+      if (c && lig < 200) { c.Codigo = x.Codigo; c.AtualizadoEm = ag; c.AtualizadoPor = u.Login; gravar_('Clientes', c); cod[x.Codigo] = c; nome[nz(x.Nome)] = null; lig++; return; }
+      const n = { Id: novoId_('C'), Codigo: x.Codigo, Tipo: /\b(LTDA|S ?A|ME|EPP|EIRELI|MEI|CIA|TRANSPORTES?|TRANSPORTADORA|COMERCIO|INDUSTRIA|SERVICOS|PREFEITURA|MUNICIPIO|COOPERATIVA|ASSOCIACAO)\b/.test(nz(x.Nome)) ? 'PJ' : 'PF', Nome: x.Nome, AceitaMsg: 'NAO', PostoOrigem: p.posto || '', Status: 'ATIVO', CriadoEm: ag, CriadoPor: u.Login, AtualizadoEm: ag, AtualizadoPor: u.Login };
+      novos.push(n); cod[x.Codigo] = n;
+    });
+    acrescentar_('Clientes', novos);
+    log_(u.Login, 'CLIENTES_LISTA', novos.length + ' novos, ' + lig + ' ligados, ' + ja + ' ja existiam');
+    return { ok: true, novos: novos.length, ligados: lig, existiam: ja, msg: novos.length + ' cliente(s) novo(s)' + (lig ? ', ' + lig + ' que já existia(m) ganharam o código' : '') + ' e ' + ja + ' já cadastrado(s).' };
+  } finally { lock.releaseLock(); }
+}
 function salvarCliente_(p, u) {
   const lock = travar_();
   try {
