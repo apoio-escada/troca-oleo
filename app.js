@@ -3,7 +3,7 @@
 
 /* ============ CONSTANTES E ESTADO ============ */
 const CFG = window.CONFIG || {};
-const VERSAO_APP = '1.20.1';
+const VERSAO_APP = '1.20.2';
 const GERAL_PADRAO = {
   MARCA_NOME: 'Postos Pichilau', MARCA_SUBTITULO: 'Troca de Óleo', COR_PRINCIPAL: '#4A1B6D', COR_DESTAQUE: '#FFC20E', COR_SECUNDARIA: '#58595B', ESTOQUE_TOLERANCIA: '0',
   DESCANSO_MINUTOS: '3', DESCANSO_IMAGENS: 'descanso.jpg', DESCANSO_TEXTO: 'Toque na tela para começar', CUPOM_ROTULO_OS: 'OS, O.S., ORDEM DE SERVICO, ORDEM',
@@ -104,6 +104,7 @@ const listaNomes = s => String(s || '').split(/[,;\n]+/).map(x => x.trim()).filt
 function postoAtual(cod) { return S.postos.find(p => p.Codigo === (cod || S.posto)) || { Codigo: cod || S.posto, Nome: cod || S.posto || '' }; }
 function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
 function ls(k, v) {
+  if (k === 'to_sessao' && window.LU && LU.painel) { try { if (v === undefined) return JSON.parse(sessionStorage.getItem(k) || 'null'); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { } return; }
   try {
     if (v === undefined) { const x = localStorage.getItem(k); return x ? JSON.parse(x) : null; }
     if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v));
@@ -3059,13 +3060,13 @@ async function telaEstoque(arg = {}) {
 const EMBUTIDO = window.self !== window.top;
 const PAR = new URLSearchParams(location.search);
 const aoPainel = m => { if (EMBUTIDO) try { window.parent.postMessage(m, location.origin); } catch (e) { } };
-window.CREDITO_DENTRO = true; window.APP_DATA = '28/12/2026';   // data desta versão: mudar junto com VERSAO_APP
+window.CREDITO_DENTRO = true; window.APP_DATA = '29/12/2026';   // data desta versão: mudar junto com VERSAO_APP
 //   // "Desenvolvido por J.Magno" aparece também na janela do Banho e do Parciais
 if (EMBUTIDO) { document.documentElement.classList.add('embutido'); document.addEventListener('keydown', e => { if (e.key === 'Escape' && !MODAIS.length) aoPainel({ pich: 'minimizar' }); }, true); }
 const painelMinimizado = () => { try { const j = EMBUTIDO && window.parent.document.getElementById('jan'); return !!j && !j.classList.contains('aberta'); } catch (e) { return false; } };
 window.addEventListener('message', e => { if (e.origin === location.origin && (e.data || {}).pich === 'abriu' && S.tela === 'caixa' && S.cx && (!S.cx.em || Date.now() - S.cx.em > 20000)) carregarCaixa().catch(() => {}); });
 /** Login que o caixa já fez no Banho (o mesmo código e senha do login único). Não mexe na sessão dos outros apps do computador. */
-function loginDoBanho() { if (PAR.get('de') !== 'banho') return ''; try { const l = JSON.parse(localStorage.getItem('banho_lu') || 'null'); return l && /^U[0-9a-f]{40}$/.test(l.tok || '') ? l.tok : ''; } catch (e) { return ''; } }
+function loginDoBanho() { return LU.painel ? LU.token() : ''; }   // 1.7.0 do login único: dentro do Banho só entra a pessoa do painel
 const telaDeEntrada = () => (PAR.get('tela') === 'caixa' || S.user.perfil === 'CAIXA') && pode('os_fechar') ? 'caixa' : PAR.get('tela') === 'gestao' && pode('gestao') ? 'gestao' : 'inicio';
 let cxTimer = 0;
 async function telaCaixa() {
@@ -3135,8 +3136,8 @@ window.addEventListener('load', () => {
   S.geral = { ...GERAL_PADRAO, ...(ls('to_geral') || {}) };
   aplicarAparencia();
   reiniciarDescanso();
-  LU.config({ app: 'troca', nome: 'Troca de Óleo', servidor: CFG.SERVIDOR, aoSair: () => { ls('to_sessao', null); Object.keys(localStorage).filter(k => /^to_(dados|saldos|ges)_/.test(k)).forEach(k => ls(k, null)); }, aoMudar: x => { if (loginDoBanho()) return; if (!x || x.tok !== S.token) location.reload(); } });
-  const s = ls('to_sessao'), lu = loginDoBanho() ? { tok: loginDoBanho() } : LU.sessao();
+  LU.config({ app: 'troca', nome: 'Troca de Óleo', servidor: CFG.SERVIDOR, aoSair: () => { ls('to_sessao', null); Object.keys(localStorage).filter(k => /^to_(dados|saldos|ges)_/.test(k)).forEach(k => ls(k, null)); }, aoMudar: x => { if (LU.painel) return; if (!x || x.tok !== S.token) location.reload(); } });
+  const s = ls('to_sessao'), lu = LU.sessao();
   if (lu && s && s.token === lu.tok && s.posto) { Object.assign(S, s); entrar(); }
   else if (lu) entrarComToken(lu.tok);
   else { telaLogin(); api('publico').then(j => { if (j && j.geral) guardarGeral(j.geral); }).catch(() => {}); }   // logado, isso já vem na sincronização
