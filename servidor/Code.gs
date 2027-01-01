@@ -4,11 +4,11 @@
  * Versão 1.9.0 – 14/11/2026 (combustíveis e granel com preço à vista e a prazo por posto; preço à vista e a prazo; antes: código do posto, caixas e líderes por posto, caixa e cupom ao fechar O.S., ajuste manual de estoque, padrão de colunas da importação, categoria)
  *
  * PRIMEIRA VEZ: escolher a função configurarPlanilha › Executar (autoriza planilha, e-mail, Drive e Teams;
- *   cria as abas, o posto ESCADA, o usuário admin com senha trocar123 e a rotina diária das 7h).
+ *   cria as abas, o posto ESCADA, o usuário admin com senha sorteada, que aparece no registro de execução, e a rotina diária das 7h).
  * PUBLICAR: Implantar › Nova implantação › App da Web › Executar como: Eu › Quem pode acessar: Qualquer pessoa.
  * ATUALIZAR: Implantar › Gerenciar implantações › lápis › Versão: Nova versão › Implantar (a URL não muda).
  */
-const VERSAO = '1.22.0';   // 1.22.0 (29/12/2026): impressoras de todos os computadores (IMPRESSAO_REDE, pela lista do Banho); agente escolhido na tela é respeitado. 1.21.0 (29/12/2026): lista de clientes do B2Click (importarClientes). 1.20.0 (28/12/2026): acesso e perfil pela central de usuários do Parciais. 1.19.0: mensagens prontas de lembrete e pós-venda e edição por cliente. 1.18.1: nome, preço, saldo e produto novo vêm sozinhos do relatório do Parciais (Procura.gs). 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
+const VERSAO = '1.23.0';   // 1.23.0 (01/01/2027): sessão vence sem uso (Parciais › Recursos) e senha de instalação sorteada. 1.22.0 (29/12/2026): impressoras de todos os computadores (IMPRESSAO_REDE, pela lista do Banho); agente escolhido na tela é respeitado. 1.21.0 (29/12/2026): lista de clientes do B2Click (importarClientes). 1.20.0 (28/12/2026): acesso e perfil pela central de usuários do Parciais. 1.19.0: mensagens prontas de lembrete e pós-venda e edição por cliente. 1.18.1: nome, preço, saldo e produto novo vêm sozinhos do relatório do Parciais (Procura.gs). 1.18.0: PrecoEm = quando o preço de venda foi lançado no app (importação ou edição). 27/12/2026: desempenho (cada aba lida uma vez por pedido e guardada em cache com versão; catálogo no aparelho)
 const TZ = 'America/Recife';
 
 const ABAS = {
@@ -1723,8 +1723,9 @@ function configurarPlanilha() {
     gravar_('Postos', { Codigo: 'ESCADA', Nome: 'Posto Escada', Ativo: 'SIM', ImpressoraPadrao: '80mm', VenderSemEstoque: 'SIM', DiasPosVenda: '7', AntecedenciaDias: '5', IntervaloKm: '10000', IntervaloDias: '180', AtualizadoEm: agora_(), AtualizadoPor: 'instalacao' });
   }
   if (!ler_('Usuarios').length) {
-    const salt = Utilities.getUuid().slice(0, 12);
-    gravar_('Usuarios', { Login: 'admin', Nome: 'Administrador', Perfil: 'ADMIN', Postos: 'TODOS', Salt: salt, SenhaHash: hash_(salt, 'trocar123'), Ativo: 'SIM', TrocarSenha: 'SIM', CriadoEm: agora_() });
+    const salt = Utilities.getUuid().slice(0, 12), senha0 = Utilities.getUuid().replace(/-/g, '').slice(0, 12);   // sorteada a cada instalação; aparece só no registro de execução de quem instala
+    Logger.log('Senha provisória do usuário admin (trocar no 1º acesso): ' + senha0);
+    gravar_('Usuarios', { Login: 'admin', Nome: 'Administrador', Perfil: 'ADMIN', Postos: 'TODOS', Salt: salt, SenhaHash: hash_(salt, senha0), Ativo: 'SIM', TrocarSenha: 'SIM', CriadoEm: agora_() });
   }
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'rotinaDiaria') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('rotinaDiaria').timeBased().atHour(7).everyDays(1).inTimezone(TZ).create();
@@ -1886,7 +1887,7 @@ function luCfgs_() {
   const c = CacheService.getScriptCache(), em = c.get('lu_cfgs2');
   if (em) { try { return JSON.parse(em); } catch (e) { } }
   const t = luLinhasParciais_('Config'), o = {};
-  t.rows.forEach(function (r) { try { const j = JSON.parse(r[1]); o[String(r[0])] = { nome: j.nome || '', colaboradores: (j.colaboradores || []).map(function (k) { return { cod: String(k.cod || '').trim(), nome: k.nome || '', funcao: k.funcao || '', lider: k.lider || '', ativo: k.ativo !== false }; }), emailCodigos: j.emailCodigos || {}, central: !(j.rec && j.rec.central === false), acesso: j.acessoApps || {}, gerenteEmail: (j.destinos && j.destinos.gerente && j.destinos.gerente.email) || '' }; } catch (e) { } });
+  t.rows.forEach(function (r) { try { const j = JSON.parse(r[1]); o[String(r[0])] = { nome: j.nome || '', colaboradores: (j.colaboradores || []).map(function (k) { return { cod: String(k.cod || '').trim(), nome: k.nome || '', funcao: k.funcao || '', lider: k.lider || '', ativo: k.ativo !== false }; }), emailCodigos: j.emailCodigos || {}, central: !(j.rec && j.rec.central === false), vence: j.rec && j.rec.sesOn === false ? 0 : Math.min(365, Math.max(1, Number(j.rec && j.rec.sesDias) || 30)), acesso: j.acessoApps || {}, gerenteEmail: (j.destinos && j.destinos.gerente && j.destinos.gerente.email) || '' }; } catch (e) { } });
   try { const s = JSON.stringify(o); if (s.length < 90000) c.put('lu_cfgs2', s, 300); } catch (e) { }
   return o;
 }
@@ -1969,6 +1970,16 @@ function luCriarSessao_(p, app, aparelho) {
   luGravar_('LoginSessoes', { Token: tok, Codigo: p.codigo, Pessoa: JSON.stringify(p), Criada: ag, UltimoUso: ag, App: app || '', Aparelho: String(aparelho || '').slice(0, 120) });
   return tok;
 }
+/** 01/01/2027: a sessão vence sem uso (Parciais › Ajustes › Recursos: sesOn e sesDias, padrão 30 dias). Renova a cada dia de uso.
+ *  Sessões antigas contam a partir de LU_VENCE_INI. Se não der para ler a configuração, não derruba ninguém. */
+const LU_VENCE_INI = '2027-01-01';
+function luVenceu_(uso, p, hoje) {
+  try {
+    const C = luCfgs_(), c = C[String(p.posto || '')] || C[Object.keys(C)[0]] || {}, v = c.vence === undefined ? 30 : Number(c.vence); if (!v) return false;
+    let u = uso && uso.getTime ? Utilities.formatDate(uso, 'America/Recife', 'yyyy-MM-dd') : String(uso || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(u) || u < LU_VENCE_INI) u = LU_VENCE_INI;
+    return (Date.parse(hoje + 'T00:00:00Z') - Date.parse(u + 'T00:00:00Z')) / 864e5 > v;
+  } catch (e) { return false; }
+}
 /** Pessoa da sessão (ou null). Guarda 5 min no cache deste servidor. */
 function luSessao_(tok) {
   tok = String(tok || '');
@@ -1980,6 +1991,7 @@ function luSessao_(tok) {
   const row = sh.getRange(f.getRow(), 1, 1, LU_ABAS.LoginSessoes.length).getValues()[0];
   let p = null; try { p = JSON.parse(String(row[2])); } catch (e) { return null; }
   const ag = luAgora_();
+  if (luVenceu_(row[4], p, ag.slice(0, 10))) return null;
   if (String(row[4]).slice(0, 10) !== ag.slice(0, 10)) { try { sh.getRange(f.getRow(), 5).setValue(ag); } catch (e) { } }
   try { c.put(k, JSON.stringify(p), 1800); } catch (e) { }   // 1.17.0: 30 min (igual à Comanda)
   return p;
